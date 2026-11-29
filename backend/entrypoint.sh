@@ -13,7 +13,7 @@ until [ -f "$TOKEN_FILE" ] && curl -s -f http://vault:8200/v1/sys/health >/dev/n
   sleep 1
 done
 
-SECRETS_JSON=$(curl -s -f -H "X-Vault-Token: $(cat "$TOKEN_FILE")" http://vault:8200/v1/secret/data/careflow)
+SECRETS_JSON=$(curl -s -f -H "X-Vault-Token: $(cat "$TOKEN_FILE")" http://vault:8200/v1/secret/data/careflow/backend)
 
 eval "$(echo "$SECRETS_JSON" | python3 -c '
 import sys, json, shlex

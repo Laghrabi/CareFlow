@@ -7,14 +7,17 @@ services:
       - .env
     volumes:
       - vault_data:/vault/file
+      - vault_keys:/vault/keys
       - vault_token:/vault/token
+      - db_secret:/vault/secrets/db
+      - grafana_secret:/vault/secrets/grafana
       - ./infra/vault/config:/vault/config:ro
       - ./infra/vault/scripts/entrypoint.sh:/entrypoint.sh:ro
-    entrypoint: ["/bin/sh", "/entrypoint.sh"]
+    entrypoint: [ "/bin/sh", "/entrypoint.sh" ]
     networks:
       - data-net
     healthcheck:
-      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8200/v1/sys/health || exit 1"]
+      test: [ "CMD-SHELL", "test -f /vault/token/app-token && test -f /vault/secrets/db/postgres_password && test -f /vault/secrets/grafana/admin_password && wget -q --spider http://127.0.0.1:8200/v1/sys/health || exit 1" ]
       interval: 5s
       timeout: 3s
       retries: 5
@@ -23,14 +26,20 @@ services:
     image: postgres:16-alpine
     container_name: careflow_db
     restart: unless-stopped
-    env_file:
-      - .env
+    environment:
+      POSTGRES_DB: "${POSTGRES_DB}"
+      POSTGRES_USER: "${POSTGRES_USER}"
+      POSTGRES_PASSWORD_FILE: "/run/secrets/postgres_password"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      - db_secret:/run/secrets:ro
+    depends_on:
+      vault:
+        condition: service_healthy
     networks:
       - data-net
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      test: [ "CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB" ]
       interval: 5s
       timeout: 3s
       retries: 5
@@ -46,7 +55,7 @@ services:
     networks:
       - data-net
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: [ "CMD", "redis-cli", "ping" ]
       interval: 5s
       timeout: 3s
       retries: 5
@@ -78,7 +87,7 @@ services:
       - app-net
     healthcheck:
       # TODO(B2): switch to http://127.0.0.1:8000/api/health/live/ once Backend merges B2
-      test: ["CMD-SHELL", "curl -fsS -H 'Host: backend' http://127.0.0.1:8000/api/auth/csrf/ >/dev/null || exit 1"]
+      test: [ "CMD-SHELL", "curl -fsS -H 'Host: backend' http://127.0.0.1:8000/api/auth/csrf/ >/dev/null || exit 1" ]
       interval: 10s
       timeout: 3s
       retries: 5
@@ -118,7 +127,7 @@ services:
     networks:
       - monitoring-net
     healthcheck:
-      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:9090/-/healthy || exit 1"]
+      test: [ "CMD-SHELL", "wget -q --spider http://127.0.0.1:9090/-/healthy || exit 1" ]
       interval: 15s
       timeout: 5s
       retries: 5
@@ -128,24 +137,25 @@ services:
     image: grafana/grafana:13.3.2-slim
     container_name: careflow_grafana
     restart: unless-stopped
-    env_file:
-      - .env
     environment:
       GF_SECURITY_ADMIN_USER: "${GRAFANA_ADMIN_USER}"
-      GF_SECURITY_ADMIN_PASSWORD: "${GRAFANA_ADMIN_PASSWORD}"
+      GF_SECURITY_ADMIN_PASSWORD__FILE: "/run/secrets/admin_password"
       GF_SERVER_ROOT_URL: "https://localhost/grafana/"
       GF_SERVER_SERVE_FROM_SUB_PATH: "true"
       GF_USERS_ALLOW_SIGN_UP: "false"
     volumes:
       - ./infra/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
       - grafana_data:/var/lib/grafana
+      - grafana_secret:/run/secrets:ro
     depends_on:
       prometheus:
+        condition: service_healthy
+      vault:
         condition: service_healthy
     networks:
       - monitoring-net
     healthcheck:
-      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:3000/api/health || exit 1"]
+      test: [ "CMD-SHELL", "wget -q --spider http://127.0.0.1:3000/api/health || exit 1" ]
       interval: 15s
       timeout: 5s
       retries: 5
@@ -164,7 +174,7 @@ services:
     networks:
       - monitoring-net
     healthcheck:
-      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8080/healthz || exit 1"]
+      test: [ "CMD-SHELL", "wget -q --spider http://127.0.0.1:8080/healthz || exit 1" ]
       interval: 15s
       timeout: 5s
       retries: 3
@@ -184,7 +194,7 @@ services:
     networks:
       - monitoring-net
     healthcheck:
-      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:9100/metrics || exit 1"]
+      test: [ "CMD-SHELL", "wget -q --spider http://127.0.0.1:9100/metrics || exit 1" ]
       interval: 15s
       timeout: 5s
       retries: 3
@@ -194,20 +204,22 @@ services:
     image: prometheuscommunity/postgres-exporter:v0.15.0
     container_name: careflow_postgres_exporter
     restart: unless-stopped
-    env_file:
-      - .env
     environment:
       DATA_SOURCE_URI: "db:5432/${POSTGRES_DB}?sslmode=disable"
       DATA_SOURCE_USER: "${POSTGRES_USER}"
-      DATA_SOURCE_PASS: "${POSTGRES_PASSWORD}"
+      DATA_SOURCE_PASS_FILE: "/run/secrets/postgres_password"
+    volumes:
+      - db_secret:/run/secrets:ro
     networks:
       - monitoring-net
       - data-net
     depends_on:
       db:
         condition: service_healthy
+      vault:
+        condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:9187/metrics || exit 1"]
+      test: [ "CMD-SHELL", "wget -q --spider http://127.0.0.1:9187/metrics || exit 1" ]
       interval: 15s
       timeout: 5s
       retries: 3
@@ -218,7 +230,10 @@ volumes:
   redis_data:
   django_static:
   vault_data:
+  vault_keys:
   vault_token:
+  db_secret:
+  grafana_secret:
   prometheus_data:
   grafana_data:
 

@@ -86,7 +86,6 @@ services:
       - data-net
       - app-net
     healthcheck:
-      # TODO(B2): switch to http://127.0.0.1:8000/api/health/live/ once Backend merges B2
       test: [ "CMD-SHELL", "curl -fsS -H 'Host: backend' http://127.0.0.1:8000/api/auth/csrf/ >/dev/null || exit 1" ]
       interval: 10s
       timeout: 3s
@@ -140,7 +139,7 @@ services:
     environment:
       GF_SECURITY_ADMIN_USER: "${GRAFANA_ADMIN_USER}"
       GF_SECURITY_ADMIN_PASSWORD__FILE: "/run/secrets/admin_password"
-      GF_SERVER_ROOT_URL: "https://localhost/grafana/"
+      GF_SERVER_ROOT_URL: "https://localhost:8443/grafana/"
       GF_SERVER_SERVE_FROM_SUB_PATH: "true"
       GF_USERS_ALLOW_SIGN_UP: "false"
     volumes:

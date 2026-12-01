@@ -2,27 +2,7 @@
   "apiVersion": "dashboard.grafana.app/v2",
   "kind": "Dashboard",
   "metadata": {
-    "name": "addvlgp",
-    "namespace": "default",
-    "uid": "e86f0831-8aa2-4d03-a9f6-223f0e115e53",
-    "resourceVersion": "1795631317987986",
-    "generation": 1,
-    "creationTimestamp": "2026-11-25T18:28:37Z",
-    "labels": {
-      "grafana.app/deprecatedInternalID": "4462505521455104"
-    },
-    "annotations": {
-      "grafana.app/createdBy": "access-policy:service",
-      "grafana.app/folder": "bg5e2uk0obw8wb",
-      "grafana.app/managedBy": "classic-file-provisioning",
-      "grafana.app/managerId": "CareFlow",
-      "grafana.app/sourceChecksum": "a1dd96404a64fb4a728eeac9020d8672",
-      "grafana.app/sourcePath": "/etc/grafana/provisioning/dashboards/json/careflow-host-hardware.json",
-      "grafana.app/sourceTimestamp": "1795630639000",
-      "grafana.app/updatedBy": "access-policy:service",
-      "grafana.app/folderTitle": "CareFlow Infrastructure",
-      "grafana.app/folderUrl": "/grafana/dashboards/f/bg5e2uk0obw8wb/careflow-infrastructure"
-    }
+    "name": "addvlgp"
   },
   "spec": {
     "annotations": [
@@ -72,7 +52,7 @@
                         "expr": "100 - (avg(rate(node_cpu_seconds_total{mode=\"idle\"}[$__rate_interval])) * 100)",
                         "instant": true,
                         "interval": "",
-                        "legendFormat": "{{CPU}}",
+                        "legendFormat": "CPU",
                         "range": false
                       },
                       "version": "v0"
@@ -179,7 +159,7 @@
                         "exemplar": false,
                         "expr": "(1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100",
                         "instant": true,
-                        "legendFormat": "{{RAM}}",
+                        "legendFormat": "RAM",
                         "range": false
                       },
                       "version": "v0"
@@ -283,9 +263,9 @@
                       "spec": {
                         "editorMode": "code",
                         "exemplar": false,
-                        "expr": "max(100 - ((node_filesystem_avail_bytes{mountpoint=~\"/|/rootfs\",fstype!~\"rootfs|tmpfs|overlay\"} / node_filesystem_size_bytes{mountpoint=~\"/|/rootfs\",fstype!~\"rootfs|tmpfs|overlay\"}) * 100))",
+                        "expr": "100 - (node_filesystem_avail_bytes{mountpoint=\"/\"} / node_filesystem_size_bytes{mountpoint=\"/\"} * 100)",
                         "instant": true,
-                        "legendFormat": "{{Disk}}",
+                        "legendFormat": "Disk",
                         "range": false
                       },
                       "version": "v0"
@@ -453,7 +433,7 @@
                       "kind": "DataQuery",
                       "spec": {
                         "editorMode": "code",
-                        "expr": "count(count(node_cpu_seconds_total) by (cpu))",
+                        "expr": "count(node_cpu_seconds_total{mode=\"idle\"})",
                         "instant": false,
                         "legendFormat": "CPU cores",
                         "range": true

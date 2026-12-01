@@ -16,9 +16,10 @@ TOKEN_FILE="/vault/token/app-token"
 mkdir -p /vault/keys /vault/token /vault/secrets/db /vault/secrets/grafana
 
 # 2. Initialize Vault on first boot (keys stored in a dedicated vault-only volume)
-if ! vault status -address=http://127.0.0.1:8200 2>/dev/null | grep -q 'Initialized.*true'; then
-  vault operator init -address=http://127.0.0.1:8200 -key-shares=1 -key-threshold=1 -format=json > "$KEYS_FILE"
-  chmod 600 "$KEYS_FILE"
+if ! wget -qO- "http://127.0.0.1:8200/v1/sys/init" | grep -q '"initialized":true'; then
+  vault operator init -address=http://127.0.0.1:8200 -key-shares=1 -key-threshold=1 -format=json > "${KEYS_FILE}.tmp"
+  chmod 600 "${KEYS_FILE}.tmp"
+  mv "${KEYS_FILE}.tmp" "$KEYS_FILE"
 fi
 
 UNSEAL_KEY=$(sed -n '/"unseal_keys_b64"/,/]/ s/.*"\([A-Za-z0-9+/=]\{30,\}\)".*/\1/p' "$KEYS_FILE")

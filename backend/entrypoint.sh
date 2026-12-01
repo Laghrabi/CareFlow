@@ -13,14 +13,11 @@ until [ -f "$TOKEN_FILE" ] && curl -s -f http://vault:8200/v1/sys/health >/dev/n
   sleep 1
 done
 
-SECRETS_JSON=$(curl -s -f -H "X-Vault-Token: $(cat "$TOKEN_FILE")" http://vault:8200/v1/secret/data/careflow/backend)
+if [ $# -gt 0 ]; then
+  exec /usr/local/bin/with-vault "$@"
+fi
 
-eval "$(echo "$SECRETS_JSON" | python3 -c '
-import sys, json, shlex
-data = json.load(sys.stdin).get("data", {}).get("data", {})
-for k, v in data.items():
-    print(f"export {k}={shlex.quote(str(v))}")
-')"
+source /usr/local/bin/with-vault
 
 python manage.py migrate --noinput
 

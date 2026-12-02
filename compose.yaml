@@ -167,10 +167,12 @@ services:
       start_period: 20s
 
   cadvisor:
-    image: gcr.io/cadvisor/cadvisor:v0.49.1
+    image: ghcr.io/google/cadvisor:v0.61.1
     container_name: careflow_cadvisor
     restart: unless-stopped
     privileged: true
+    command:
+      - "--docker_only=true"
     volumes:
       - /:/rootfs:ro
       - /var/run:/var/run:ro

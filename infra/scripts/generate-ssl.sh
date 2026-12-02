@@ -19,7 +19,7 @@ openssl req -x509 -nodes -days 365 \
 		-newkey rsa:2048 \
 		-keyout "$KEY_FILE" \
 		-out "$CERT_FILE" \
-		-subj "/C=MA/ST=Benguerir/L=1337/O=CareFlow/CN=localhost" \
+		-subj "/C=MA/ST=Benguerir/L=1337/O=CareFlow/CN=CareFlow" \
 		-addext "subjectAltName=DNS:localhost,IP:127.0.0.1" \
 		2>/dev/null
 

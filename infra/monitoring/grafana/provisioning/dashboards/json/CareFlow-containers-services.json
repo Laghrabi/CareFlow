@@ -979,7 +979,12 @@
       }
     },
     "preload": false,
-    "tags": [],
+    "tags": [
+      "careflow",
+      "containers",
+      "services",
+      "cadvisor"
+    ],
     "timeSettings": {
       "autoRefresh": "10s",
       "autoRefreshIntervals": [
@@ -1000,7 +1005,7 @@
       "timezone": "browser",
       "to": "now"
     },
-    "title": "CareFlow Containers & Services",
+    "title": "CareFlow - Containers & Services",
     "variables": []
   }
 }

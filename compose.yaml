@@ -17,7 +17,7 @@ services:
     networks:
       - data-net
     healthcheck:
-      test: [ "CMD-SHELL", "test -f /vault/token/app-token && test -f /vault/secrets/db/postgres_password && test -f /vault/secrets/grafana/admin_password && wget -q --spider http://127.0.0.1:8200/v1/sys/health || exit 1" ]
+      test: [ "CMD-SHELL", "test -f /vault/token/app-token && test -f /vault/secrets/db/postgres_password && test -f /vault/secrets/grafana/admin_password && wget -q --spider http://127.0.0.1:8200/v1/sys/health && test -f /vault/secrets/grafana/discord_webhook_url || exit 1" ]
       interval: 5s
       timeout: 3s
       retries: 5
@@ -124,6 +124,7 @@ services:
       - "--web.enable-lifecycle"
     networks:
       - monitoring-net
+      - data-net
     healthcheck:
       test: [ "CMD-SHELL", "wget -q --spider http://127.0.0.1:9090/-/healthy || exit 1" ]
       interval: 15s
@@ -250,6 +251,19 @@ services:
       timeout: 5s
       retries: 3
       start_period: 5s
+
+  nginx-exporter:
+    image: nginx/nginx-prometheus-exporter:1.3.0
+    container_name: careflow_nginx_exporter
+    restart: unless-stopped
+    command:
+      - "--nginx.scrape-uri=http://nginx:8081/stub_status"
+    depends_on:
+      nginx:
+        condition: service_healthy
+    networks:
+      - app-net
+      - monitoring-net
 
 volumes:
   postgres_data:

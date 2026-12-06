@@ -66,8 +66,9 @@ if ! vault kv get secret/careflow/backend >/dev/null 2>&1; then
     POSTGRES_PASSWORD="$DB_PASS"
 
   vault kv put secret/careflow/grafana \
-    GRAFANA_ADMIN_USER="${GRAFANA_ADMIN_USER:-admin}" \
-    GRAFANA_ADMIN_PASSWORD="$GRAFANA_PASS"
+    GRAFANA_ADMIN_USER="${GRAFANA_ADMIN_USER}" \
+    GRAFANA_ADMIN_PASSWORD="$GRAFANA_PASS" \
+    DISCORD_WEBHOOK_URL="${DISCORD_WEBHOOK_URL}"
 fi
 
 # 6. Write isolated password files for DB, postgres-exporter, and Grafana
@@ -78,6 +79,10 @@ chmod 640 /vault/secrets/db/postgres_password
 vault kv get -field=GRAFANA_ADMIN_PASSWORD secret/careflow/grafana | tr -d '\n' > /vault/secrets/grafana/admin_password
 chown 472:0 /vault/secrets/grafana/admin_password
 chmod 600 /vault/secrets/grafana/admin_password
+
+vault kv get -field=DISCORD_WEBHOOK_URL secret/careflow/grafana | tr -d '\n' > /vault/secrets/grafana/discord_webhook_url
+chown 472:0 /vault/secrets/grafana/discord_webhook_url
+chmod 600 /vault/secrets/grafana/discord_webhook_url
 
 # 7. Create a read-only token for backend (never give backend the root token)
 vault policy write careflow-backend /vault/config/backend-policy.hcl

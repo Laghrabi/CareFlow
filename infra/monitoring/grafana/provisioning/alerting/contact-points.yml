@@ -1,0 +1,22 @@
+apiVersion: 1
+
+contactPoints:
+  - orgId: 1
+    name: Discord-Alerts
+    receivers:
+      - uid: discord-careflow
+        type: discord
+        settings:
+          url: $__file{/run/secrets/discord_webhook_url}
+          title: |-
+            {{ if eq .Status "firing" }}🚨 [FIRING]{{ else }}✅ [RESOLVED]{{ end }} CareFlow - {{ .CommonLabels.alertname }}
+          message: |-
+            {{ range .Alerts -}}
+            **Alert:** `{{ .Labels.alertname }}` (`{{ .Labels.severity }}`)
+            {{ if eq .Status "firing" -}}
+            **What happened:** {{ .Annotations.summary }}
+            **Details:** {{ .Annotations.description }}
+            {{ else -}}
+            **Status:** Recovered - back to normal.
+            {{ end -}}
+            {{ end }}

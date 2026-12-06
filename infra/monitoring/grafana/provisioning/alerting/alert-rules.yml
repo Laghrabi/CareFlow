@@ -1,11 +1,5 @@
 apiVersion: 1
 
-deleteRules:
-  - orgId: 1
-    uid: cf-container-stopped
-  - orgId: 1
-    uid: cf-target-down
-
 groups:
   - orgId: 1
     name: careflow-services
@@ -167,7 +161,7 @@ groups:
             datasourceUid: prometheus
             model:
               editorMode: code
-              expr: count((time() - container_last_seen{name="careflow_backend"}) < 20) or vector(0)
+              expr: count((time() - container_last_seen{name="careflow_backend"}) < 30) or vector(0)
               instant: true
               range: false
               refId: A
@@ -343,7 +337,7 @@ groups:
           severity: warning
         annotations:
           summary: Low disk space on the host
-          description: Root disk usage stayed above 90% for 5 minutes. Free up space!.
+          description: Root disk usage stayed above 90% for 5 minutes. Free up space!
         data:
           - refId: A
             relativeTimeRange:

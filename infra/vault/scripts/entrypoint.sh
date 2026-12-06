@@ -38,6 +38,12 @@ if ! vault secrets list 2>/dev/null | grep -q '^secret/'; then
   vault secrets enable -path=secret kv-v2
 fi
 
+if [ -f /run/bootstrap.env ]; then
+  set -a
+  . /run/bootstrap.env
+  set +a
+fi
+
 # 5. Seed isolated secrets per service on first boot
 if ! vault kv get secret/careflow/backend >/dev/null 2>&1; then
   GEN_DJANGO_KEY=$(head -c 32 /dev/urandom | base64 | tr -dc 'a-zA-Z0-9' | head -c 32)
@@ -66,9 +72,11 @@ if ! vault kv get secret/careflow/backend >/dev/null 2>&1; then
     POSTGRES_PASSWORD="$DB_PASS"
 
   vault kv put secret/careflow/grafana \
-    GRAFANA_ADMIN_USER="${GRAFANA_ADMIN_USER}" \
+    GRAFANA_ADMIN_USER="${GRAFANA_ADMIN_USER:-admin}" \
     GRAFANA_ADMIN_PASSWORD="$GRAFANA_PASS" \
-    DISCORD_WEBHOOK_URL="${DISCORD_WEBHOOK_URL}"
+    DISCORD_WEBHOOK_URL="${DISCORD_WEBHOOK_URL:-}"
+elif [ -n "${DISCORD_WEBHOOK_URL:-}" ]; then
+  vault kv patch secret/careflow/grafana DISCORD_WEBHOOK_URL="$DISCORD_WEBHOOK_URL" >/dev/null
 fi
 
 # 6. Write isolated password files for DB, postgres-exporter, and Grafana

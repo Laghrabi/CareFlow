@@ -3,8 +3,6 @@ services:
     image: hashicorp/vault:1.15
     container_name: careflow_vault
     restart: unless-stopped
-    env_file:
-      - .env
     volumes:
       - vault_data:/vault/file
       - vault_keys:/vault/keys
@@ -13,6 +11,7 @@ services:
       - grafana_secret:/vault/secrets/grafana
       - ./infra/vault/config:/vault/config:ro
       - ./infra/vault/scripts/entrypoint.sh:/entrypoint.sh:ro
+      - ./.env:/run/bootstrap.env:ro
     entrypoint: [ "/bin/sh", "/entrypoint.sh" ]
     networks:
       - data-net
@@ -157,6 +156,8 @@ services:
       prometheus:
         condition: service_healthy
       vault:
+        condition: service_healthy
+      nginx:
         condition: service_healthy
     networks:
       - monitoring-net

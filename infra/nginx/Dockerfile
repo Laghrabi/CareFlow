@@ -25,6 +25,7 @@ COPY --from=frontend-builder /build/dist /usr/share/nginx/html
 
 # Copy exclusions into CRS rules directory
 COPY infra/nginx/modsecurity/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf /etc/modsecurity.d/owasp-crs/rules/
+COPY infra/nginx/modsecurity/RESPONSE-999-EXCLUSION-RULES-AFTER-CRS.conf /etc/modsecurity.d/owasp-crs/rules/
 
 # Copy default server block template
 COPY infra/nginx/conf.d/default.conf /etc/nginx/templates/conf.d/default.conf.template

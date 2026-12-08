@@ -1,6 +1,6 @@
 services:
   vault:
-    image: hashicorp/vault:1.15
+    image: hashicorp/vault:1.15.6
     container_name: careflow_vault
     restart: unless-stopped
     volumes:
@@ -16,13 +16,13 @@ services:
     networks:
       - data-net
     healthcheck:
-      test: [ "CMD-SHELL", "test -f /vault/token/app-token && test -f /vault/secrets/db/postgres_password && test -f /vault/secrets/grafana/admin_password && wget -q --spider http://127.0.0.1:8200/v1/sys/health && test -f /vault/secrets/grafana/discord_webhook_url || exit 1" ]
+      test: [ "CMD-SHELL", "test -f /vault/token/app-token && test -f /vault/secrets/db/postgres_password && test -f /vault/secrets/grafana/admin_password && test -f /vault/secrets/grafana/discord_webhook_url && wget -q --spider http://127.0.0.1:8200/v1/sys/health || exit 1" ]
       interval: 5s
       timeout: 3s
       retries: 5
 
   db:
-    image: postgres:16-alpine
+    image: postgres:16.16-alpine
     container_name: careflow_db
     restart: unless-stopped
     environment:
@@ -45,7 +45,7 @@ services:
       start_period: 10s
 
   redis:
-    image: redis:7-alpine
+    image: redis:7.4.12-alpine
     container_name: careflow_redis
     restart: unless-stopped
     command: redis-server --maxmemory 64mb --maxmemory-policy allkeys-lru --appendonly yes
@@ -61,9 +61,7 @@ services:
       start_period: 5s
 
   backend:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
+    build: ./backend
     container_name: careflow_backend
     restart: unless-stopped
     environment:
@@ -120,7 +118,6 @@ services:
     command:
       - "--config.file=/etc/prometheus/prometheus.yml"
       - "--storage.tsdb.retention.time=7d"
-      - "--web.enable-lifecycle"
     networks:
       - monitoring-net
       - data-net
@@ -132,7 +129,7 @@ services:
       start_period: 10s
 
   grafana:
-    image: grafana/grafana:13.3.2-slim
+    image: grafana/grafana:13.3.2
     container_name: careflow_grafana
     restart: unless-stopped
     ports:
@@ -159,6 +156,8 @@ services:
         condition: service_healthy
       nginx:
         condition: service_healthy
+      nginx-exporter:
+        condition: service_started
     networks:
       - monitoring-net
     healthcheck:
@@ -247,7 +246,7 @@ services:
       redis:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "wget -q --spider http://localhost:9121/metrics || exit 1"]
+      test: [ "CMD-SHELL", "wget -q --spider http://127.0.0.1:9121/metrics || exit 1" ]
       interval: 15s
       timeout: 5s
       retries: 3

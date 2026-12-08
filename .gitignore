@@ -20,10 +20,6 @@ dist/
 build/
 .npm
 
-# Docker / Volumes
-postgres_data/
-redis_data/
-
 # OS / IDE
 .DS_Store
 .idea/

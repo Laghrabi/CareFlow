@@ -27,6 +27,7 @@ logs:
 	$(COMPOSE) logs -f
 
 env-check:
+	@if [ -d $(ENV_FILE) ]; then rmdir $(ENV_FILE); fi
 	@if [ ! -f $(ENV_FILE) ]; then \
 		echo "$(YELLOW)No $(ENV_FILE) found. Creating from .env.example...$(RESET)"; \
 		cp .env.example $(ENV_FILE); \
@@ -42,14 +43,15 @@ restart:
 status:
 	$(COMPOSE) ps
 
-clean: down
-	@echo "$(RED)Removing volumes...$(RESET)"
+clean:
+	@echo "$(RED)Removing containers and volumes...$(RESET)"
 	$(COMPOSE) down -v --remove-orphans
 	@echo "$(RED)Clean complete.$(RESET)"
 
-fclean: clean
-	@echo "$(RED)Removing all Docker artifacts...$(RESET)"
+fclean:
+	@echo "$(RED)Removing all CareFlow Docker artifacts and generated SSL certs...$(RESET)"
 	$(COMPOSE) down -v --rmi local --remove-orphans
+	rm -f infra/nginx/ssl/careflow.crt infra/nginx/ssl/careflow.key
 	@echo "$(RED)Full clean complete.$(RESET)"
 
 re: fclean up

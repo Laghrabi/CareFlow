@@ -50,7 +50,7 @@ clean:
 
 fclean:
 	@echo "$(RED)Removing all CareFlow Docker artifacts and generated SSL certs...$(RESET)"
-	$(COMPOSE) down -v --rmi local --remove-orphans
+	$(COMPOSE) down -v --rmi all --remove-orphans
 	rm -f infra/nginx/ssl/careflow.crt infra/nginx/ssl/careflow.key
 	@echo "$(RED)Full clean complete.$(RESET)"
 

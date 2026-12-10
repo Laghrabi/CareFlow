@@ -70,7 +70,6 @@ services:
       DJANGO_ASGI_APP: "${DJANGO_ASGI_APP}"
       SEED_DEV_DATA: "${SEED_DEV_DATA:-false}"
     volumes:
-      - django_static:/app/staticfiles
       - vault_token:/vault/token:ro
     depends_on:
       db:
@@ -100,7 +99,6 @@ services:
       - "8443:443"
     volumes:
       - ./infra/nginx/ssl:/etc/nginx/ssl:ro
-      - django_static:/var/www/static:ro
     depends_on:
       backend:
         condition: service_healthy
@@ -268,7 +266,6 @@ services:
 volumes:
   postgres_data:
   redis_data:
-  django_static:
   vault_data:
   vault_keys:
   vault_token:

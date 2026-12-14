@@ -13,12 +13,9 @@ from .csv_utils import summary_to_csv
 def _can_view_requested_analytics(user, department_id):
 
     if department_id is None:
-        return can_view_hospital_analytics(user)
+        return True
 
-    department = get_object_or_404(
-        Department,
-        id=department_id
-    )
+    department = get_object_or_404(Department,id=department_id)
 
     return can_view_department_analytics(user, department)
 
@@ -30,7 +27,7 @@ class AnalyticsSummaryAPIView(APIView):
         filters = serializer.validated_data
         if not _can_view_requested_analytics(request.user, filters.get("department_id")):
             return Response({"detail": "Permission denied."},status=403)
-        return Response(get_analytics_summary(**filters), status=200)
+        return Response(get_analytics_summary(request.user, **filters), status=200)
 
 class AnalyticsExportAPIView(APIView):
     permission_classes = [IsAuthenticated, IsApprovedUser]
@@ -40,7 +37,7 @@ class AnalyticsExportAPIView(APIView):
         filters = serializer.validated_data
         if not _can_view_requested_analytics(request.user, filters.get("department_id")):
             return Response({"detail": "Permission denied."},status=403)
-        summary = get_analytics_summary(**filters)
+        summary = get_analytics_summary(request.user, **filters)
         return summary_to_csv(summary=summary)
 
 

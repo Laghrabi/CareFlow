@@ -26,17 +26,18 @@ export async function getStaffAnalytics() {
     return data;
 }
 
-export async function getAnalyticsSummary(startDate = "", endDate = "") {
+export async function getAnalyticsSummary(startDate = "", endDate = "", departmentId = "") {
 
     const params = new URLSearchParams();
     // Add the start date if it is not empty
-    if (startDate) {
+    if (startDate)
         params.append("start_date", startDate);
-    }
     // Add the end date if it is not empty
-    if (endDate) {
+    if (endDate) 
         params.append("end_date", endDate);
-    }
+    if (departmentId) 
+        params.append("department_id", departmentId);
+    
     const response = await fetch(`/api/analytics/summary/?${params.toString()}`,{credentials: "include"});
 
     if (!response.ok) {
@@ -44,6 +45,28 @@ export async function getAnalyticsSummary(startDate = "", endDate = "") {
     }
 
     return response.json();
+}
+
+export async function exportAnalytics(startDate = "",endDate = "",departmentId = "") {
+
+    const params = new URLSearchParams();
+    // Add the start date if it is not empty
+    if (startDate)
+        params.append("start_date", startDate);
+    // Add the end date if it is not empty
+    if (endDate) 
+        params.append("end_date", endDate);
+    if (departmentId) 
+        params.append("department_id", departmentId);
+    
+    const response = await fetch(`/api/analytics/export/?${params.toString()}`,{credentials: "include"});
+
+    if (!response.ok) {
+        throw new Error("Unable to export analytics");
+    }
+
+    return response.blob();
+
 }
 
 async function fetchDepartmentAnalytics(endpoint) {

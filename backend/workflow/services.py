@@ -2,7 +2,6 @@ from accounts.permissions  import (
     can_create_task , 
     can_create_case, 
     can_update_case, 
-    can_manage_department, 
     can_close_case,
     can_start_task,
     can_complete_task,
@@ -23,6 +22,14 @@ from collaboration.services.events import handle_event
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
+def _get_locked_case_and_task(task_id):
+
+    task = get_object_or_404(Task, id=task_id)
+
+    case = get_object_or_404(Case.objects.select_for_update(),id=task.case_id)
+    task = get_object_or_404(Task.objects.select_for_update(), id=task_id, case=case)
+
+    return case, task
 
 
 @transaction.atomic
@@ -104,9 +111,7 @@ def close_case(user, case_id):
 @transaction.atomic
 def start_task(user, task_id):
 
-    task = get_object_or_404(Task, id=task_id)
-    case = get_object_or_404(Case.objects.select_for_update(), id=task.case_id)
-    task = get_object_or_404(Task.objects.select_for_update(), id=task_id, case=case)
+    _, task = _get_locked_case_and_task(task_id)
 
     if not can_start_task(user, task):
         raise PermissionDenied("You cannot start the task.")
@@ -121,9 +126,7 @@ def start_task(user, task_id):
 @transaction.atomic
 def complete_task(user, task_id):
 
-    task = get_object_or_404(Task, id=task_id)
-    case = get_object_or_404(Case.objects.select_for_update(),id=task.case_id)
-    task = get_object_or_404(Task.objects.select_for_update(),id=task_id,case=case)
+    _, task = _get_locked_case_and_task(task_id)
 
     if not can_complete_task(user, task):
         raise PermissionDenied("You cannot complete this task.")
@@ -137,9 +140,7 @@ def complete_task(user, task_id):
 @transaction.atomic
 def update_task(user, task_id, data):
 
-    task = get_object_or_404(Task, id=task_id)
-    case = get_object_or_404(Case.objects.select_for_update(),id=task.case_id)
-    task = get_object_or_404(Task.objects.select_for_update(),id=task_id,case=case)
+    _, task = _get_locked_case_and_task(task_id)
 
     if not can_update_task(user, task):
         raise PermissionDenied("You cannot update this task.")
@@ -153,9 +154,7 @@ def update_task(user, task_id, data):
 @transaction.atomic
 def cancel_task(user, task_id):
 
-    task = get_object_or_404(Task, id=task_id)
-    case = get_object_or_404(Case.objects.select_for_update(),id=task.case_id)
-    task = get_object_or_404(Task.objects.select_for_update(),id=task_id,case=case)
+    _, task = _get_locked_case_and_task(task_id)
 
     if not can_cancel_task(user, task):
         raise PermissionDenied("You cannot cancel this task.")
@@ -169,10 +168,7 @@ def cancel_task(user, task_id):
 @transaction.atomic
 def reassign_task(user, task_id, data):
 
-    task = get_object_or_404(Task, id=task_id)
-
-    case = get_object_or_404(Case.objects.select_for_update(),id=task.case_id)
-    task = get_object_or_404(Task.objects.select_for_update(),id=task_id,case=case)
+    _, task = _get_locked_case_and_task(task_id)
 
     new_assignee = data["current_assignee"]
     new_department = data.get("assigned_department", task.assigned_department)
@@ -195,9 +191,7 @@ def reassign_task(user, task_id, data):
 @transaction.atomic
 def exceptionally_reassign_task(user, task_id, data):
 
-    task = get_object_or_404(Task, id=task_id)
-    case = get_object_or_404(Case.objects.select_for_update(),id=task.case_id)
-    task = get_object_or_404(Task.objects.select_for_update(),id=task_id,case=case)
+    _, task = _get_locked_case_and_task(task_id)
 
     new_assignee = data["current_assignee"]
     new_department = data.get("assigned_department",task.assigned_department)
@@ -219,9 +213,7 @@ def exceptionally_reassign_task(user, task_id, data):
 @transaction.atomic
 def exceptionally_cancel_task(user, task_id, data):
 
-    task = get_object_or_404(Task, id=task_id)
-    case = get_object_or_404(Case.objects.select_for_update(),id=task.case_id)
-    task = get_object_or_404(Task.objects.select_for_update(),id=task_id,case=case)
+    _, task = _get_locked_case_and_task(task_id)
 
     reason = data["reason"]
 
@@ -239,9 +231,7 @@ def exceptionally_cancel_task(user, task_id, data):
 @transaction.atomic
 def report_blocker(*,user, task_id, reason, description=""):
 
-    task = get_object_or_404(Task, id=task_id)
-    case = get_object_or_404(Case.objects.select_for_update(),id=task.case_id)
-    task = get_object_or_404(Task.objects.select_for_update(),id=task_id,case=case)
+    case, task = _get_locked_case_and_task(task_id)
 
     if case.status != Case.Status.OPEN:
         raise PermissionDenied("Cannot report a blocker on a closed case.")

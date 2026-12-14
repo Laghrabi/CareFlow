@@ -6,7 +6,6 @@ README.md
 Makefile
 compose.yaml
 backend
-backups
 docs
 DevOps_Resources
 infra/nginx/ssl

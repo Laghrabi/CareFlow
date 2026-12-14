@@ -29,7 +29,8 @@ WORKDIR /app
 
 COPY --chown=appuser:appgroup . .
 
-RUN chmod +x entrypoint.sh
+RUN cp with-vault.sh /usr/local/bin/with-vault && \
+    chmod 755 /usr/local/bin/with-vault entrypoint.sh
 
 # Collect Django static files (admin panel, swagger, etc.)
 RUN python manage.py collectstatic --noinput 2>/dev/null || true

@@ -24,18 +24,15 @@ def get_analytics_scope(user):
     return cases, tasks, departments
 
 
-def get_analytics_summary(department_id=None, start_date=None, end_date=None):
+def get_analytics_summary(user, department_id=None, start_date=None, end_date=None):
+
+    cases, tasks, _ = get_analytics_scope(user)
 
     if department_id is not None:
-        cases = Case.objects.filter(lead_department_id=department_id)
-        tasks = Task.objects.filter(assigned_department_id=department_id)
-        blockers = Blocker.objects.filter(
-            task__assigned_department_id=department_id
-        )
-    else:
-        cases = Case.objects.all()
-        tasks = Task.objects.all()
-        blockers = Blocker.objects.all()
+        cases = cases.filter(lead_department_id=department_id)
+        tasks = tasks.filter(assigned_department_id=department_id)
+
+    blockers = Blocker.objects.filter(task__in=tasks)
 
     if start_date is not None:
         cases = cases.filter(created_at__date__gte=start_date)
@@ -49,14 +46,8 @@ def get_analytics_summary(department_id=None, start_date=None, end_date=None):
 
     total_cases = cases.count()
     closed_cases = cases.filter(status=Case.Status.CLOSED).count()
-
-    active_tasks = tasks.filter(
-        status__in=Task.ACTIVE_STATUSES
-    ).count()
-
-    open_blockers = blockers.filter(
-        status=Blocker.Status.OPEN
-    ).count()
+    active_tasks = tasks.filter(status__in=Task.ACTIVE_STATUSES).count()
+    open_blockers = blockers.filter(status=Blocker.Status.OPEN).count()
 
     if total_cases > 0:
         closure_rate = round((closed_cases / total_cases) * 100, 2)

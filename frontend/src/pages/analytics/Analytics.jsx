@@ -4,7 +4,8 @@ import "../../styles/Dashboard.css";
 import "../../styles/Analytics.css";
 import StatCard from "../../components/common/StatCard";
 import { useState, useEffect } from "react";
-import { getAnalyticsSummary } from "../../api/analytics";
+import { getAnalyticsSummary, exportAnalytics } from "../../api/analytics";
+import { getCurrentUser, getDepartments } from "../../api/auth";
 
 export default function Analytics() {
 
@@ -17,10 +18,63 @@ export default function Analytics() {
     const closedCases = analytics?.closed_cases ?? 0;
     const openCases = totalCases - closedCases;
 
+    const activeTasks = analytics?.active_tasks ?? 0;
+    const atRiskTasks = analytics?.blocked_or_overdue ?? 0;
+    const otherActiveTasks = activeTasks - atRiskTasks;
+    const atRiskRate = activeTasks > 0 ? (atRiskTasks / activeTasks) * 100 : 0;
+
+
+    const [departmentId, setDepartmentId] = useState("");
+    const [departments, setDepartments] = useState([]);
+
     function resetFilters() {
         setStartDate("");
         setEndDate("");
+        setDepartmentId("");
     }
+
+async function handleExport() {
+
+    if (startDate && endDate && startDate > endDate) {
+        setError("End date must be after or equal to start date.");
+        return;
+    }
+    try {
+        const blob = await exportAnalytics(startDate, endDate, departmentId);
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "analytics.csv";
+        link.click();
+        URL.revokeObjectURL(url);
+
+    } catch (error) {
+        setError(error.message);
+    }
+}
+
+useEffect(() => {
+
+    async function loadDepartments() {
+        try {
+            const user = await getCurrentUser();
+            const isAdmin = user.is_superuser || user.is_department_admin;
+            let data;
+            if (isAdmin)
+                data = await getDepartments();
+            else 
+                data = user.department_memberships.map(membership => ({ id: membership.department_id, name: membership.department_name}));
+
+            setDepartments(data);
+
+        } catch (error) {
+            console.error(error);
+        }
+    }
+
+    loadDepartments();
+
+}, []);
 
 useEffect(() => {
 
@@ -36,7 +90,7 @@ useEffect(() => {
         let ignore = false;
         async function loadAnalytics() {
             try {
-                const data = await getAnalyticsSummary(startDate, endDate);
+                const data = await getAnalyticsSummary(startDate, endDate, departmentId);
 
                     if (!ignore) {
                         setAnalytics(data);
@@ -55,7 +109,7 @@ useEffect(() => {
 
     return cleanup;
 
-    }, [startDate, endDate]);
+    }, [startDate, endDate, departmentId]);
 
     return (
         <div className="cf-dashboard cf-analytics">
@@ -73,8 +127,17 @@ useEffect(() => {
                     <p>
                         Monitor hospital workflow performance.
                     </p>
-                <section className="analytics-filters">
 
+                <section className="analytics-filters">
+                    <div className="analytics-filter">
+                        <label htmlFor="department">Department</label>
+
+                        <select id="department" value={departmentId} onChange={(event) => setDepartmentId(event.target.value)}>
+                            <option value="">All available departments</option>
+                                {departments.map(department => (
+                                    <option key={department.id} value={department.id}> {department.name} </option>
+                                ))}</select>
+                    </div>
                     <div className="analytics-filter">
                         <label htmlFor="start-date">Start date</label>
 
@@ -97,6 +160,7 @@ useEffect(() => {
                         />
                     </div>
                     <button type="button" className="analytics-reset" onClick={resetFilters}> Reset filters </button>
+                    <button type="button" className="analytics-reset" onClick={handleExport}> Export CSV </button>
 
                 </section>
 
@@ -188,6 +252,22 @@ useEffect(() => {
                             </div>
 
                         </div>
+                        <div className="analytics-chart">
+                            <h2>Task bottlenecks</h2>
+
+                            <div className="analytics-donut" style={{background: `conic-gradient( #b76a48 ${atRiskRate}%, ${activeTasks > 0 ? "#4c8060" : "#dcd8cf"} 0)`}}>
+                                <div className="analytics-donut-center">
+                                    <h2>{analytics && activeTasks > 0 ? `${atRiskRate.toFixed(1)}%` : "—"} </h2>
+                                    <p>At-risk tasks</p>
+                                </div>
+                            </div>
+                                        
+                            <div className="analytics-chart-legend">
+                                <span>At risk: {analytics ? atRiskTasks : "—"}</span>
+                                <span>Other: {analytics ? otherActiveTasks : "—"}</span>
+                            </div>
+
+                            </div>
 
                     </section>
 

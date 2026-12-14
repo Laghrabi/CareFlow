@@ -1,0 +1,49 @@
+apiVersion: 1
+
+templates:
+  - orgId: 1
+    name: careflow.discord
+    template: |-
+      {{ define "careflow.title" -}}
+      {{- if eq .Status "firing" -}}
+        🚨 [FIRING{{ if gt (len .Alerts.Firing) 1 }}:{{ len .Alerts.Firing }}{{ end }}] CareFlow · {{ or .CommonLabels.alertname "System Alert" }}
+      {{- else -}}
+        ✅ [RESOLVED] CareFlow · {{ or .CommonLabels.alertname "System Alert" }}
+      {{- end -}}
+      {{- end }}
+
+      {{ define "careflow.firing" -}}
+      {{- range .Alerts.Firing }}
+      ### {{ if eq .Labels.severity "critical" }}🔴 CRITICAL{{ else if eq .Labels.severity "warning" }}🟠 WARNING{{ else }}🔵 INFO{{ end }} — `{{ .Labels.alertname }}`
+      {{- if .Annotations.summary }}
+      > **Summary:** {{ .Annotations.summary }}
+      {{- end }}
+      {{- if .Annotations.description }}
+      > **Details:** {{ .Annotations.description }}
+      {{- end }}
+      • **Triggered:** `{{ .StartsAt.UTC.Format "2006-01-02 15:04:05 UTC" }}`
+      {{- if .Labels.job }}
+      • **Target:** `{{ .Labels.job }}`{{ if .Labels.instance }} (`{{ .Labels.instance }}`){{ end }}
+      {{- end }}
+      {{- end }}
+      {{- end }}
+
+      {{ define "careflow.resolved" -}}
+      {{- range .Alerts.Resolved }}
+      ### 🟢 RECOVERED — `{{ .Labels.alertname }}`
+      {{- if .Annotations.summary }}
+      > **Issue cleared:** {{ .Annotations.summary }}
+      {{- end }}
+      • **Status:** Service is back to normal
+      • **Window:** `{{ .StartsAt.UTC.Format "15:04:05 UTC" }}` → `{{ .EndsAt.UTC.Format "15:04:05 UTC" }}`
+      {{- end }}
+      {{- end }}
+
+      {{ define "careflow.message" -}}
+      {{- if gt (len .Alerts.Firing) 0 -}}
+        {{ template "careflow.firing" . }}
+      {{- end -}}
+      {{- if gt (len .Alerts.Resolved) 0 -}}
+        {{ template "careflow.resolved" . }}
+      {{- end -}}
+      {{- end }}

@@ -42,7 +42,8 @@
     color: #6f6658;
 }
 
-.analytics-filter input {
+.analytics-filter input,
+.analytics-filter select  {
     /* Input width */
     width: 200px;
 
@@ -78,13 +79,15 @@
 }
 
 /* When the mouse is over the input */
-.analytics-filter input:hover {
+.analytics-filter input:hover,
+.analytics-filter select:hover {
     /* Change the border to green */
     border-color: #4c8060;
 }
 
 /* When the user selects the input */
-.analytics-filter input:focus {
+.analytics-filter input:focus,
+.analytics-filter select:focus {
     /* Change the border to green */
     border-color: #4c8060;
 

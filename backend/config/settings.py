@@ -162,12 +162,10 @@ CHANNEL_LAYERS = {
 }
 AUTH_USER_MODEL = "accounts.User"
 
-if DEBUG:
-    CSRF_TRUSTED_ORIGINS = [
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "https://localhost:8443",
-    ]
+CSRF_TRUSTED_ORIGINS = [
+    "https://localhost:8443",
+    "https://127.0.0.1:8443",
+]
 
 REST_FRAMEWORK = {
     'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',

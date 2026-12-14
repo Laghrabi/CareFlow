@@ -1,3 +1,35 @@
+import { authFetch, readResponse, writeAuth } from "./auth";
+
+export function editStaff(staffId, { name, email }) {
+    return writeAuth(`/api/auth/admin/users/${staffId}/`, { name, email }, "PATCH");
+}
+
+export async function getStaffDeletionEligibility(staffId, signal) {
+    const response = await authFetch(`/api/auth/admin/users/${staffId}/deletion-eligibility/`, {
+        credentials: "include",
+        signal,
+    });
+    return readResponse(response);
+}
+
+export async function deleteStaff(staffId) {
+    const csrfToken = await getCsrfToken();
+    let response;
+    try {
+        response = await fetch(`/api/auth/admin/users/${staffId}/`, {
+            method: "DELETE",
+            credentials: "include",
+            headers: { "X-CSRFToken": csrfToken },
+        });
+    } catch {
+        throw new Error("Unable to confirm deletion. Check eligibility again before retrying.");
+    }
+    if (response.status !== 204) {
+        await readResponse(response);
+        throw new Error("Unable to confirm deletion. Check eligibility again before retrying.");
+    }
+}
+
 export async function getStaffMembers() {
     const response = await fetch("/api/auth/users/", {
         method: "GET",

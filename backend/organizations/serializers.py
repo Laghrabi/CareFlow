@@ -11,7 +11,23 @@ from .models import (
 )
 from accounts.permissions_catalog import ALLOWED_PERMISSIONS
 
-def _validate_department_name(value, instance=None):
+_INELIGIBLE_ADMINISTRATOR = "The administrator must be an active, approved user."
+
+
+def _administrator_validation_error(user):
+    if not user.is_active or user.approval_status != "approved":
+        return _INELIGIBLE_ADMINISTRATOR
+
+    if not user.is_superuser and (
+        user.requested_role_id is None
+        or user.requested_role.name not in ("Nurse", "Doctor")
+    ):
+        return "A staff Administrator must be a registered Nurse or Doctor."
+
+    return None
+
+
+def _validate_department_name(value):
     """
     Validate department name uniqueness regardless of capitalization.
     """
@@ -28,9 +44,6 @@ def _validate_department_name(value, instance=None):
     ).filter(
         normalized_name=Lower(Value(value))
     )
-
-    if instance is not None:
-        departments = departments.exclude(pk=instance.pk)
 
     if departments.exists():
         raise serializers.ValidationError(
@@ -70,16 +83,12 @@ class DepartmentSerializer(PublicDepartmentSerializer):
 
         read_only_fields = (
             PublicDepartmentSerializer.Meta.read_only_fields + [
+                "name",
+                "description",
                 "created_at",
                 "updated_at",
                 "administrator",
             ]
-        )
-
-    def validate_name(self, value):
-        return _validate_department_name(
-            value,
-            self.instance
         )
 
     def get_administrator(self, obj):
@@ -117,41 +126,16 @@ class DepartmentCreateSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Department
-        fields = [
-            "id",
-            "name",
-            "description",
-            "is_active",
-            "accepts_new_tasks",
-            "administrator",
-        ]
-        read_only_fields = [
-            "id",
-            "is_active",
-            "accepts_new_tasks",
-        ]
+        fields = PublicDepartmentSerializer.Meta.fields + ["administrator"]
+        read_only_fields = PublicDepartmentSerializer.Meta.read_only_fields.copy()
 
     def validate_name(self, value):
         return _validate_department_name(value)
 
     def validate_administrator(self, value):
-
-        if not value.is_active or value.approval_status != "approved":
-            raise serializers.ValidationError(
-                "The administrator must be an active, approved user."
-            )
-
-        if (
-            not value.is_superuser
-            and (
-                value.requested_role_id is None
-                or value.requested_role.name not in ("Nurse", "Doctor")
-            )
-        ):
-            raise serializers.ValidationError(
-                "A staff Administrator must be a registered Nurse or Doctor."
-            )
-
+        error = _administrator_validation_error(value)
+        if error is not None:
+            raise serializers.ValidationError(error)
         return value
 
     def create(self, validated_data):
@@ -164,29 +148,13 @@ class DepartmentCreateSerializer(serializers.ModelSerializer):
                 .first()
             )
 
-            if (
-                administrator is None
-                or not administrator.is_active
-                or administrator.approval_status != "approved"
-            ):
-                raise serializers.ValidationError({
-                    "administrator": [
-                        "The administrator must be an active, approved user."
-                    ]
-                })
-
-            if (
-                not administrator.is_superuser
-                and (
-                    administrator.requested_role_id is None
-                    or administrator.requested_role.name not in ("Nurse", "Doctor")
-                )
-            ):
-                raise serializers.ValidationError({
-                    "administrator": [
-                        "A staff Administrator must be a registered Nurse or Doctor."
-                    ]
-                })
+            error = (
+                _INELIGIBLE_ADMINISTRATOR
+                if administrator is None
+                else _administrator_validation_error(administrator)
+            )
+            if error is not None:
+                raise serializers.ValidationError({"administrator": [error]})
 
             administrator_role = Role.objects.get(
                 name="Administrator"

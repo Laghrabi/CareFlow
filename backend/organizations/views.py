@@ -15,11 +15,11 @@ from .models import (
 )
 from accounts.permissions import (
     IsApprovedUser,
+    _active_admin_memberships,
     can_manage_department,
     is_active_approved_user,
     can_view_inactive_staff,
 )
-from audit.services import record_audit_event
 from .serializers import (
     PublicDepartmentSerializer,
     DepartmentSerializer,
@@ -29,7 +29,8 @@ from .serializers import (
     TransferDepartmentAdministratorSerializer,
 )
 from django.db.models import Q, Prefetch
-from workflow.models import Case, Task
+from workflow.models import Task
+from collaboration.services.events import handle_event
 
 def _save_department(serializer):
     """
@@ -44,17 +45,8 @@ def _save_department(serializer):
     except IntegrityError as exc:
         database_error = exc.__cause__
 
-        diagnostics = getattr(
-            database_error,
-            "diag",
-            None,
-        )
-
-        constraint_name = getattr(
-            diagnostics,
-            "constraint_name",
-            None,
-        )
+        diagnostics = getattr(database_error, "diag", None)
+        constraint_name = getattr(diagnostics, "constraint_name", None)
 
         if (
             getattr(database_error, "sqlstate", None) == "23505"
@@ -110,19 +102,12 @@ class DepartmentListCreateView(APIView):
 
         if is_active_approved_user(request.user):
             departments = _department_queryset().order_by("id")
-
-            serializer = DepartmentSerializer(
-                departments,
-                many=True,
-            )
+            serializer_class = DepartmentSerializer
         else:
             departments = Department.objects.all().order_by("id")
+            serializer_class = PublicDepartmentSerializer
 
-            serializer = PublicDepartmentSerializer(
-                departments,
-                many=True,
-            )
-
+        serializer = serializer_class(departments, many=True)
         return Response(
             serializer.data,
             status=status.HTTP_200_OK,
@@ -132,50 +117,24 @@ class DepartmentListCreateView(APIView):
 
         if not request.user.is_superuser:
 
-            is_administrator = DepartmentMembership.objects.filter(
-                user=request.user,
-                role__name="Administrator",
-                department__is_active=True
-            ).exists()
+            is_administrator = _active_admin_memberships(request.user).exists()
 
             if not is_administrator:
                 return Response(
-                    data={
-                        "message": "Administrator access required."
-                    },
+                    data={"message": "Administrator access required."},
                     status=status.HTTP_403_FORBIDDEN
                 )
 
-        serializer = DepartmentCreateSerializer(
-            data=request.data
-        )
+        serializer = DepartmentCreateSerializer(data=request.data)
 
         serializer.is_valid(raise_exception=True)
 
-        administrator = serializer.validated_data["administrator"]
-
         with transaction.atomic():
-
             department = _save_department(serializer)
-
-            administrator_membership = DepartmentMembership.objects.get(
-                user=administrator,
-                department=department,
-                role__name="Administrator"
-            )
-
-            record_audit_event(
-                actor=request.user,
-                action="department.created",
-                target=department,
-                metadata={
-                    "administrator_id": administrator.id,
-                    "administrator_membership_id": (
-                        administrator_membership.id
-                    ),
-                    "is_active": department.is_active,
-                    "accepts_new_tasks": department.accepts_new_tasks,
-                }
+            handle_event(
+                event_type="department.created",
+                recipient=serializer.validated_data["administrator"],
+                department_name=department.name,
             )
 
         return Response(
@@ -185,15 +144,7 @@ class DepartmentListCreateView(APIView):
 
 @method_decorator(csrf_protect, name="dispatch")
 class DepartmentDetailView(APIView):
-    """
-    Manage updates to existing departments.
-
-    Only system superusers can update department information.
-
-    Inactive departments cannot be modified.
-
-    Successful changes are recorded in the audit trail.
-    """
+    """Retrieve a department for approved users."""
 
     permission_classes = [IsApprovedUser]
 
@@ -208,84 +159,6 @@ class DepartmentDetailView(APIView):
         return Response(
             serializer.data,
             status=status.HTTP_200_OK,
-        )
-
-    def patch(self, request, department_id):
-        """
-        Update an active department's name or description.
-        """
-
-        if not request.user.is_superuser:
-            return Response(
-                data={
-                    "message": "Administrator access required."
-                },
-                status=status.HTTP_403_FORBIDDEN
-            )
-
-        with transaction.atomic():
-
-            department = get_object_or_404(
-                Department.objects.select_for_update(),
-                id=department_id
-            )
-
-            if not department.is_active:
-                return Response(
-                    data={
-                        "message": "Cannot edit an inactive department."
-                    },
-                    status=status.HTTP_409_CONFLICT
-                )
-
-            serializer = DepartmentSerializer(
-                department,
-                data=request.data,
-                partial=True
-            )
-
-            serializer.is_valid(raise_exception=True)
-
-            changes = {}
-
-            new_name = serializer.validated_data.get(
-                "name",
-                department.name
-            )
-
-            if new_name != department.name:
-                changes["name"] = {
-                    "old": department.name,
-                    "new": new_name,
-                }
-
-            new_description = serializer.validated_data.get(
-                "description",
-                department.description
-            )
-
-            if new_description != department.description:
-                changes["description"] = {
-                    "old": department.description,
-                    "new": new_description,
-                }
-
-            if changes:
-
-                _save_department(serializer)
-
-                record_audit_event(
-                    actor=request.user,
-                    action="department.updated",
-                    target=department,
-                    metadata={
-                        "changes": changes,
-                    }
-                )
-
-        return Response(
-            serializer.data,
-            status=status.HTTP_200_OK
         )
 
 @method_decorator(csrf_protect, name="dispatch")
@@ -337,10 +210,7 @@ class DepartmentMembershipListCreateView(APIView):
                 department_id=int(department_id)
             )
 
-        serializer = DepartmentMembershipSerializer(
-            memberships,
-            many=True
-        )
+        serializer = DepartmentMembershipSerializer(memberships, many=True)
 
         return Response(
             serializer.data,
@@ -351,23 +221,15 @@ class DepartmentMembershipListCreateView(APIView):
 
         if not request.user.is_superuser:
 
-            is_administrator = DepartmentMembership.objects.filter(
-                user=request.user,
-                role__name="Administrator",
-                department__is_active=True
-            ).exists()
+            is_administrator = _active_admin_memberships(request.user).exists()
 
             if not is_administrator:
                 return Response(
-                    data={
-                        "message": "Administrator access required."
-                    },
+                    data={"message": "Administrator access required."},
                     status=status.HTTP_403_FORBIDDEN
                 )
 
-        serializer = DepartmentMembershipSerializer(
-            data=request.data
-        )
+        serializer = DepartmentMembershipSerializer(data=request.data)
 
         serializer.is_valid(raise_exception=True)
 
@@ -452,21 +314,16 @@ class DepartmentMembershipListCreateView(APIView):
                     status=status.HTTP_409_CONFLICT
                 )
 
-            membership = serializer.save(
+            serializer.save(
                 user=user,
                 department=department,
                 role=user.requested_role
             )
-
-            record_audit_event(
-                actor=request.user,
-                action="department.membership.created",
-                target=membership,
-                metadata={
-                    "user_id": membership.user_id,
-                    "department_id": membership.department_id,
-                    "role_id": membership.role_id,
-                }
+            handle_event(
+                event_type="department.member_added",
+                recipient=user,
+                department_name=department.name,
+                role_name=user.requested_role.name,
             )
 
         return Response(
@@ -493,17 +350,11 @@ class DepartmentMembershipDetailView(APIView):
 
         if not request.user.is_superuser:
 
-            is_administrator = DepartmentMembership.objects.filter(
-                user=request.user,
-                role__name="Administrator",
-                department__is_active=True
-            ).exists()
+            is_administrator = _active_admin_memberships(request.user).exists()
 
             if not is_administrator:
                 return Response(
-                    data={
-                        "message": "Administrator access required."
-                    },
+                    data={"message": "Administrator access required."},
                     status=status.HTTP_403_FORBIDDEN
                 )
 
@@ -586,23 +437,15 @@ class DepartmentMembershipDetailView(APIView):
                     status=status.HTTP_409_CONFLICT
                 )
 
-            record_audit_event(
-                actor=request.user,
-                action="department.membership.deleted",
-                target=membership,
-                metadata={
-                    "user_id": membership.user_id,
-                    "department_id": membership.department_id,
-                    "role_id": membership.role_id,
-                    "role_name": membership.role.name,
-                }
+            recipient = membership.user
+            membership.delete()
+            handle_event(
+                event_type="department.member_removed",
+                recipient=recipient,
+                department_name=department.name,
             )
 
-            membership.delete()
-
-        return Response(
-            status=status.HTTP_204_NO_CONTENT
-        )
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 @method_decorator(csrf_protect, name="dispatch")
 class RoleListCreateView(APIView):
@@ -633,8 +476,6 @@ class TransferDepartmentAdministratorView(APIView):
 
     A superuser without a clinical profession has their temporary
     department membership removed.
-
-    Successful transfers are recorded in the audit trail.
     """
 
     permission_classes = [IsApprovedUser]
@@ -765,11 +606,6 @@ class TransferDepartmentAdministratorView(APIView):
             )
 
             previous_administrator_id = current_membership.user_id
-            previous_membership_id = current_membership.id
-
-            new_administrator_was_member = (
-                new_membership is not None
-            )
 
             previous_administrator = current_membership.user
 
@@ -819,7 +655,7 @@ class TransferDepartmentAdministratorView(APIView):
 
             if new_membership is None:
 
-                new_membership = DepartmentMembership.objects.create(
+                DepartmentMembership.objects.create(
                     user=new_administrator,
                     department=department,
                     role=administrator_role
@@ -834,28 +670,15 @@ class TransferDepartmentAdministratorView(APIView):
                 )
 
             department.save(update_fields=["updated_at"])
-
-            record_audit_event(
-                actor=request.user,
-                action="department.administrator.transferred",
-                target=department,
-                metadata={
-                    "previous_administrator_id": previous_administrator_id,
-                    "new_administrator_id": new_administrator.id,
-                    "previous_membership_id": previous_membership_id,
-                    "new_membership_id": new_membership.id,
-                    "new_administrator_was_member": (
-                        new_administrator_was_member
-                    ),
-                    "previous_administrator_remained_member": (
-                        previous_administrator_remained_member
-                    ),
-                    "previous_restored_role_id": (
-                        previous_profession.id
-                        if previous_administrator_remained_member
-                        else None
-                    ),
-                }
+            handle_event(
+                event_type="department.admin_assigned",
+                recipient=new_administrator,
+                department_name=department.name,
+            )
+            handle_event(
+                event_type="department.admin_removed",
+                recipient=previous_administrator,
+                department_name=department.name,
             )
 
         return Response(
@@ -867,261 +690,6 @@ class TransferDepartmentAdministratorView(APIView):
                 "previous_administrator_id": previous_administrator_id,
                 "new_administrator_id": new_administrator.id
             },
-            status=status.HTTP_200_OK
-        )
-
-@method_decorator(csrf_protect, name="dispatch")
-class DeactivateDepartmentView(APIView):
-    """
-    Allow superusers to deactivate departments.
-
-    Records successful department deactivations
-    in the audit trail.
-    """
-
-    permission_classes = [IsApprovedUser]
-
-    def post(self, request, department_id):
-
-        if not request.user.is_superuser:
-            return Response(
-                data={
-                    "message": "Superuser access required."
-                },
-                status=status.HTTP_403_FORBIDDEN
-            )
-
-        with transaction.atomic():
-
-            department = get_object_or_404(
-                Department.objects.select_for_update(),
-                id=department_id
-            )
-
-            if not department.is_active:
-                return Response(
-                    data={
-                        "message": "This department is already inactive."
-                    },
-                    status=status.HTTP_409_CONFLICT
-                )
-
-            open_cases = Case.objects.filter(
-                lead_department=department,
-                status=Case.Status.OPEN,
-            )
-
-            open_case_count = open_cases.count()
-
-            unfinished_tasks = Task.objects.filter(
-                Q(assigned_department=department)
-                | Q(case__lead_department=department),
-                status__in=Task.ACTIVE_STATUSES,
-            )
-
-            unfinished_task_count = unfinished_tasks.count()
-
-            if open_case_count > 0 or unfinished_task_count > 0:
-                return Response(
-                    data={
-                        "message": (
-                            "Cannot deactivate a department with open "
-                            "cases or unfinished tasks."
-                        ),
-                        "open_case_count": open_case_count,
-                        "unfinished_task_count": unfinished_task_count,
-                    },
-                    status=status.HTTP_409_CONFLICT
-                )
-
-            department.is_active = False
-
-            department.save(
-                update_fields=["is_active", "updated_at"]
-            )
-
-            record_audit_event(
-                actor=request.user,
-                action="department.deactivated",
-                target=department,
-                metadata={
-                    "previous_is_active": True,
-                    "new_is_active": False,
-                }
-            )
-
-        return Response(
-            data={
-                "message": "Department deactivated successfully."
-            },
-            status=status.HTTP_200_OK
-        )
-
-@method_decorator(csrf_protect, name="dispatch")
-class ActivateDepartmentView(APIView):
-    """
-    Allow superusers to reactivate departments.
-
-    Records successful department reactivations
-    in the audit trail.
-    """
-
-    permission_classes = [IsApprovedUser]
-
-    def post(self, request, department_id):
-
-        if not request.user.is_superuser:
-            return Response(
-                data={
-                    "message": "Superuser access required."
-                },
-                status=status.HTTP_403_FORBIDDEN
-            )
-
-        with transaction.atomic():
-
-            department = get_object_or_404(
-                Department.objects.select_for_update(),
-                id=department_id
-            )
-
-            if department.is_active:
-                return Response(
-                    data={
-                        "message": "This department is already active."
-                    },
-                    status=status.HTTP_409_CONFLICT
-                )
-
-            department.is_active = True
-
-            department.save(
-                update_fields=["is_active", "updated_at"]
-            )
-
-            record_audit_event(
-                actor=request.user,
-                action="department.activated",
-                target=department,
-                metadata={
-                    "previous_is_active": False,
-                    "new_is_active": True,
-                }
-            )
-
-        return Response(
-            data={
-                "message": "Department activated successfully."
-            },
-            status=status.HTTP_200_OK
-        )
-
-@method_decorator(csrf_protect, name="dispatch")
-class UpdateDepartmentTaskAcceptanceView(APIView):
-    """
-    Pause or resume new task assignments for a department.
-
-    Superusers can manage any department.
-
-    Department Administrators can manage only their own department.
-
-    Inactive departments cannot accept new task assignments.
-
-    Successful changes are recorded in the audit trail.
-    """
-
-    permission_classes = [IsApprovedUser]
-
-    def patch(self, request, department_id):
-
-        if (
-            not isinstance(request.data, dict)
-            or set(request.data.keys()) != {"accepts_new_tasks"}
-        ):
-            return Response(
-                data={
-                    "message": (
-                        "Only the accepts_new_tasks field can be updated."
-                    )
-                },
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
-        accepts_new_tasks = request.data["accepts_new_tasks"]
-
-        if not isinstance(accepts_new_tasks, bool):
-            return Response(
-                data={
-                    "accepts_new_tasks": [
-                        "A boolean value is required."
-                    ]
-                },
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
-        with transaction.atomic():
-
-            department = get_object_or_404(
-                Department.objects.select_for_update(),
-                id=department_id
-            )
-
-            if not request.user.is_superuser:
-
-                is_administrator = DepartmentMembership.objects.filter(
-                    user=request.user,
-                    department=department,
-                    role__name="Administrator"
-                ).exists()
-
-                if not is_administrator:
-                    return Response(
-                        data={
-                            "message": (
-                                "You cannot manage task assignments "
-                                "for this department."
-                            )
-                        },
-                        status=status.HTTP_403_FORBIDDEN
-                    )
-
-            if not department.is_active:
-                return Response(
-                    data={
-                        "message": (
-                            "Cannot modify task assignment acceptance "
-                            "of an inactive department."
-                        )
-                    },
-                    status=status.HTTP_409_CONFLICT
-                )
-
-            previous_accepts_new_tasks = department.accepts_new_tasks
-
-            if previous_accepts_new_tasks != accepts_new_tasks:
-
-                department.accepts_new_tasks = accepts_new_tasks
-
-                department.save(
-                    update_fields=["accepts_new_tasks", "updated_at"]
-                )
-
-                record_audit_event(
-                    actor=request.user,
-                    action="department.task_acceptance.updated",
-                    target=department,
-                    metadata={
-                        "previous_accepts_new_tasks": (
-                            previous_accepts_new_tasks
-                        ),
-                        "new_accepts_new_tasks": accepts_new_tasks,
-                    }
-                )
-
-        serializer = DepartmentSerializer(department)
-
-        return Response(
-            data=serializer.data,
             status=status.HTTP_200_OK
         )
 

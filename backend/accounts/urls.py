@@ -11,6 +11,8 @@ from .views import (
     RejectRegistrationView,
     StaffProfileView,
     StaffListView,
+    AdminStaffDetailView,
+    AdminStaffDeletionEligibilityView,
     DeactivateStaffView,
     ActivateStaffView,
 )
@@ -74,6 +76,18 @@ urlpatterns = [
         "users/",
         StaffListView.as_view(),
         name="staff-list"
+    ),
+
+    path(
+        "admin/users/<int:user_id>/",
+        AdminStaffDetailView.as_view(),
+        name="admin-staff-edit",
+    ),
+
+    path(
+        "admin/users/<int:user_id>/deletion-eligibility/",
+        AdminStaffDeletionEligibilityView.as_view(),
+        name="admin-staff-deletion-eligibility",
     ),
 
     path(

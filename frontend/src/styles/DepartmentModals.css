@@ -1,0 +1,284 @@
+/* Modal container */
+
+.department-modal {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    padding: 0;
+
+    width: min(900px, calc(100% - 32px));
+    height: 850px;
+    max-height: 90vh;
+
+    background-color: #ffffff;
+    color: var(--cf-text);
+
+    border: none;
+    border-radius: 20px;
+
+    overflow: hidden;
+    box-shadow: 0 16px 48px rgba(46, 50, 48, 0.18);
+}
+
+.department-modal::backdrop {
+    background-color: rgba(0, 0, 0, 0.45);
+}
+
+/* Modal header */
+
+.department-modal-header {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 24px;
+    border-bottom: 1px solid var(--cf-border);
+}
+
+.department-modal-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    width: 56px;
+    height: 56px;
+    flex-shrink: 0;
+
+    background-color: #e1ecdf;
+    color: var(--cf-primary);
+    border-radius: 50%;
+}
+
+.department-modal-icon .material-symbols-outlined {
+    font-size: 30px;
+}
+
+.department-modal-heading {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.department-modal-heading h2 {
+    margin: 0;
+    color: var(--cf-text);
+    font-size: 23px;
+}
+
+.department-modal-heading p {
+    margin: 6px 0 0;
+    color: var(--cf-muted);
+    font-size: 14px;
+}
+
+.department-modal-close {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    align-self: flex-start;
+    width: 32px;
+    height: 32px;
+    flex-shrink: 0;
+
+    background-color: transparent;
+    color: var(--cf-muted);
+
+    border: none;
+    border-radius: 50%;
+
+    cursor: pointer;
+}
+
+.department-modal-close:hover {
+    background-color: var(--cf-surface);
+}
+
+.department-modal-close:focus-visible {
+    outline: 2px solid var(--cf-primary);
+    outline-offset: -2px;
+}
+
+/* Manage Staff body */
+
+.department-staff-modal-body {
+    padding: 28px;
+}
+
+/* Responsive layout */
+
+@media (max-width: 600px) {
+    .department-modal-header {
+        padding: 18px;
+    }
+
+    .department-modal-heading h2 {
+        font-size: 19px;
+    }
+
+    .department-staff-modal-body {
+        padding: 18px;
+    }
+}
+
+/* Transfer Administration modal */
+
+.department-modal.department-transfer-modal {
+    width: min(700px, calc(100% - 32px));
+}
+
+.department-transfer-body {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    padding: 28px;
+}
+
+/* Form fields */
+
+.department-transfer-field {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.department-transfer-field label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+
+    color: var(--cf-text);
+    font-size: 15px;
+    font-weight: 600;
+}
+
+/* Required field indicator */
+
+.department-transfer-required {
+    color: #dc3545;
+}
+
+/* Transfer form input */
+
+.department-transfer-field input {
+    width: 100%;
+    padding: 13px 16px;
+
+    background-color: #ffffff;
+    color: var(--cf-text);
+
+    border: 1px solid #d9d9df;
+    border-radius: 10px;
+
+    font-family: inherit;
+    font-size: 15px;
+
+    box-sizing: border-box;
+}
+
+.department-transfer-field input:focus {
+    outline: 2px solid var(--cf-primary, #4a7c59);
+    outline-offset: -1px;
+}
+
+.department-transfer-field input[readonly] {
+    background-color: #f2f0ed;
+    color: #777b84;
+    cursor: default;
+}
+
+/* Error message */
+
+.department-form-error {
+    padding: 12px 14px;
+
+    background-color: #fce8e6;
+    color: #b83230;
+
+    border: 1px solid #efc3bf;
+    border-radius: 8px;
+
+    font-size: 13px;
+}
+
+.department-form-cancel,
+.department-form-submit {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+
+    padding: 11px 18px;
+
+    border: 1px solid transparent;
+    border-radius: 8px;
+
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 600;
+
+    cursor: pointer;
+}
+
+.department-form-cancel {
+    background-color: transparent;
+    color: var(--cf-muted);
+    border-color: var(--cf-border, #e5e0d8);
+}
+
+.department-form-cancel:hover {
+    background-color: var(--cf-surface);
+}
+
+.department-form-submit {
+    background-color: var(--cf-primary, #4a7c59);
+    color: #ffffff;
+}
+
+.department-form-submit:hover:not(:disabled) {
+    background-color: #3d684a;
+}
+
+.department-form-submit .material-symbols-outlined {
+    font-size: 18px;
+}
+
+.department-form-submit:disabled,
+.department-form-cancel:disabled,
+.department-transfer-modal button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+@media (max-width: 600px) {
+    .department-transfer-body {
+        padding: 18px;
+    }
+}
+
+.department-modal:not(.department-transfer-modal)[open] {
+    display: flex;
+    flex-direction: column;
+}
+
+.department-modal-header {
+    flex-shrink: 0;
+}
+
+.department-staff-modal-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+}
+
+.department-modal.department-transfer-modal {
+    height: auto;
+    overflow-y: auto;
+}
+
+.department-modal.department-transfer-modal[open] {
+    height: fit-content;
+    min-height: 0;
+    max-height: 90vh;
+    overflow-y: auto;
+}

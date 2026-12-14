@@ -3,9 +3,10 @@ import Topbar from "../../components/common/Topbar";
 import "../../styles/Dashboard.css";
 import "../../styles/Analytics.css";
 import StatCard from "../../components/common/StatCard";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { getAnalyticsSummary, exportAnalytics } from "../../api/analytics";
 import { getCurrentUser, getDepartments } from "../../api/auth";
+import Notifications from "../../components/common/Notifications";
 
 export default function Analytics() {
 
@@ -13,6 +14,18 @@ export default function Analytics() {
     const [startDate, setStartDate] = useState("");
     const [endDate, setEndDate] = useState("");
     const [error, setError] = useState("");
+    const [socketRefresh, setSocketRefresh] = useState(0);
+    const [departmentError, setDepartmentError] = useState("");
+    const [selectedCaseSegment, setSelectedCaseSegment] = useState("closed");
+    const [selectedTaskSegment, setSelectedTaskSegment] = useState("atRisk");
+
+    const [showNotifications, setShowNotifications] = useState(false);
+    const [notificationStatus, setNotificationStatus] = useState("loading");
+    const [notificationRetry, setNotificationRetry] = useState(0);
+    const [readStatus, setReadStatus] = useState({});
+
+    const notificationButton = useRef(null);
+
     const closureRate = analytics?.closure_rate ?? 0;
     const totalCases = analytics?.total_cases ?? 0;
     const closedCases = analytics?.closed_cases ?? 0;
@@ -22,7 +35,8 @@ export default function Analytics() {
     const atRiskTasks = analytics?.blocked_or_overdue ?? 0;
     const otherActiveTasks = activeTasks - atRiskTasks;
     const atRiskRate = activeTasks > 0 ? (atRiskTasks / activeTasks) * 100 : 0;
-
+    const openCaseRate = totalCases > 0 ? (openCases / totalCases) * 100: 0;
+    const otherTaskRate = activeTasks > 0 ? (otherActiveTasks / activeTasks) * 100 : 0;
 
     const [departmentId, setDepartmentId] = useState("");
     const [departments, setDepartments] = useState([]);
@@ -67,8 +81,8 @@ useEffect(() => {
 
             setDepartments(data);
 
-        } catch (error) {
-            console.error(error);
+        } catch {
+            setDepartmentError("Failed to load departments.");
         }
     }
 
@@ -77,10 +91,13 @@ useEffect(() => {
 }, []);
 
 useEffect(() => {
+    setAnalytics(null);
+}, [startDate, endDate, departmentId]);
+
+useEffect(() => {
 
         // Remove previous data and errors
         setError("");
-        setAnalytics(null);
         // Check if the dates are valid
         if (startDate && endDate && startDate > endDate) {
             setError("End date must be after or equal to start date.");
@@ -109,7 +126,53 @@ useEffect(() => {
 
     return cleanup;
 
-    }, [startDate, endDate, departmentId]);
+    }, [startDate, endDate, departmentId, socketRefresh]);
+
+    useEffect(() => {
+        const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+        const url = `${protocol}//${window.location.host}/ws/analytics/`;
+
+        let socket;
+        let reconnectTimer;
+        let shouldReconnect = true;
+
+        function connect() {
+            socket = new WebSocket(url);
+            socket.onopen = () => {setSocketRefresh(current => current + 1);};
+            socket.onmessage = (event) => {
+                try {
+                    const data = JSON.parse(event.data);
+                
+                    if (data?.type === "analytics.updated")
+                        setSocketRefresh(current => current + 1);
+                }
+                catch {
+                    return;
+                }
+            };
+            socket.onclose = () => {
+                if (shouldReconnect) 
+                    reconnectTimer = setTimeout(connect, 3000);
+            };
+        }
+        connect();
+        return () => {
+            shouldReconnect = false;
+            clearTimeout(reconnectTimer);
+
+            socket.onopen = null;
+            socket.onmessage = null;
+            socket.onclose = null;
+
+            socket.close();
+        };
+    }, []);
+
+
+function retryNotifications() {
+    setNotificationStatus("loading");
+    setNotificationRetry((attempt) => attempt + 1);
+}
 
     return (
         <div className="cf-dashboard cf-analytics">
@@ -118,7 +181,18 @@ useEffect(() => {
 
         <div className="cf-page">
 
-                <Topbar />
+                    <Topbar>
+                        <Notifications
+                            showNotifications={showNotifications}
+                            setShowNotifications={setShowNotifications}
+                            notificationButton={notificationButton}
+                            notificationStatus={notificationStatus}
+                            setNotificationStatus={setNotificationStatus}
+                            notificationRetry={notificationRetry}
+                            retryNotifications={retryNotifications}
+                            readStatus={readStatus}
+                            setReadStatus={setReadStatus}/>
+                    </Topbar>
 
             <main className="cf-main">
 
@@ -165,6 +239,7 @@ useEffect(() => {
                 </section>
 
                 {error && (<p className="analytics-error" role="alert">{error}</p>)}
+                {departmentError && (<p className="analytics-error" role="alert"> {departmentError} </p>)}
                 <section className="cf-stats">
                         <StatCard
                             label="TOTAL CASES"
@@ -240,34 +315,72 @@ useEffect(() => {
                             <h2>Case performance</h2>
 
                             <div className="analytics-donut"style={{background: `conic-gradient(#4c8060 ${closureRate}%, #dcd8cf 0)`}}>
-                                <div className="analytics-donut-center">
-                                    <h2>{analytics ? `${closureRate}%`: "—"} </h2>
-                                    <p>Closure rate</p>
+                                 <div className="analytics-donut-center">
+                                    <h2>
+                                        {analytics && totalCases > 0 ? selectedCaseSegment === "closed" ? `${closureRate}%`: `${openCaseRate.toFixed(2)}%`: "—"}
+                                    </h2>
+                                    <p>
+                                        {selectedCaseSegment === "closed"? "Closure rate": "Open cases rate"}
+                                    </p>
+                                    
                                 </div>
                             </div>
 
                             <div className="analytics-chart-legend">
-                                <span>Closed: {analytics ? closedCases : "—"}</span>
-                                <span>Open: {analytics ? openCases : "—"}</span>
+                                <button
+                                    type="button"
+                                    className={selectedCaseSegment === "closed" ? "selected" : ""}
+                                    aria-pressed={selectedCaseSegment === "closed"}
+                                    onClick={() => setSelectedCaseSegment("closed")}
+                                >
+                                    Closed: {analytics ? closedCases : "—"}
+                                </button>
+                                <button
+                                    type="button"
+                                    className={selectedCaseSegment === "open" ? "selected" : ""}
+                                    aria-pressed={selectedCaseSegment === "open"}
+                                    onClick={() => setSelectedCaseSegment("open")}
+                                >
+                                    Open: {analytics ? openCases : "—"}
+                                </button>
+                                
                             </div>
 
                         </div>
                         <div className="analytics-chart">
                             <h2>Task bottlenecks</h2>
 
-                            <div className="analytics-donut" style={{background: `conic-gradient( #b76a48 ${atRiskRate}%, ${activeTasks > 0 ? "#4c8060" : "#dcd8cf"} 0)`}}>
+                            <div className="analytics-donut" style={{background: `conic-gradient( #e8220cff ${atRiskRate}%, ${activeTasks > 0 ? "#4c8060" : "#dcd8cf"} 0)`}}>
                                 <div className="analytics-donut-center">
-                                    <h2>{analytics && activeTasks > 0 ? `${atRiskRate.toFixed(1)}%` : "—"} </h2>
-                                    <p>At-risk tasks</p>
+                                    <h2>
+                                        {analytics && activeTasks > 0 ? selectedTaskSegment === "atRisk" ? `${atRiskRate.toFixed(1)}%` : `${otherTaskRate.toFixed(1)}%` : "—"}
+                                    </h2>
+                                    <p>
+                                        {selectedTaskSegment === "atRisk" ? "At-risk tasks": "Other active tasks"}
+                                    </p>
                                 </div>
                             </div>
                                         
                             <div className="analytics-chart-legend">
-                                <span>At risk: {analytics ? atRiskTasks : "—"}</span>
-                                <span>Other: {analytics ? otherActiveTasks : "—"}</span>
+                                <button
+                                    type="button"
+                                    className={selectedTaskSegment === "atRisk" ? "selected" : ""}
+                                    aria-pressed={selectedTaskSegment === "atRisk"}
+                                    onClick={() => setSelectedTaskSegment("atRisk")}>
+
+                                        At risk: {analytics ? atRiskTasks : "—"}
+                                    </button>
+                                <button
+                                    type="button"
+                                    className={selectedTaskSegment === "other" ? "selected" : ""}
+                                    aria-pressed={selectedTaskSegment === "other"}
+                                    onClick={() => setSelectedTaskSegment("other")}>
+
+                                    Other: {analytics ? otherActiveTasks : "—"}
+                                    </button>
                             </div>
 
-                            </div>
+                        </div>
 
                     </section>
 

@@ -1,4 +1,4 @@
-FROM node:22-alpine AS frontend-builder
+FROM node:22.21-alpine AS frontend-builder
 
 WORKDIR /build
 
@@ -14,10 +14,8 @@ USER root
 RUN rm -f /docker-entrypoint.d/01-check-low-port.sh && \
     rm -rf /usr/share/nginx/html/*
 
-ENV PORT=80
+# Override upstream default SSL_PORT=8443 so built-in /usr/local/bin/healthcheck probes :443/healthz
 ENV SSL_PORT=443
-ENV SERVER_NAME=localhost
-ENV MODSEC_RULE_ENGINE=on
 ENV BLOCKING_PARANOIA=2
 
 # Copy compiled React SPA build

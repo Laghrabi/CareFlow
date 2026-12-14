@@ -282,7 +282,7 @@ class NotificationServiceTests(TestCase):
              "Task 4 has been completed."),
 
             ("task.reassigned", {"task_id": 5},
-             "Task 5 was reassigned to you."),
+             "Task 5 has been reassigned."),
 
             ("blocker.reported", {"blocker_id": 6},
              "Blocker 6 has been reported."),

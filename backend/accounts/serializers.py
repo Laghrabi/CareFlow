@@ -16,7 +16,7 @@ from organizations.serializers import (
     RolePermissionSerializer,
     TransferDepartmentAdministratorSerializer,
 )
-from .permissions import can_be_department_admin
+from .permissions import can_be_department_admin, can_delete_staff_accounts, can_edit_staff
 
 
 def _has_active_admin_role(user):
@@ -44,17 +44,12 @@ def _has_active_admin_role(user):
 class NormalizedEmailField(serializers.EmailField):
     def to_internal_value(self, data):
         email = super().to_internal_value(data)
-
         return User.objects.normalize_email(email.strip())
 
 class RegisterSerializer(serializers.ModelSerializer):
     email = NormalizedEmailField(
         max_length=255,
-        validators=[
-            UniqueValidator(
-                queryset=User.objects.all()
-            )
-        ],
+        validators=[UniqueValidator(queryset=User.objects.all())],
     )
     requested_department = serializers.PrimaryKeyRelatedField(
         queryset=Department.objects.filter(is_active=True),
@@ -90,15 +85,13 @@ class RegisterSerializer(serializers.ModelSerializer):
         Create an inactive user awaiting administrator approval.
         """
 
-        user = User.objects.create_user(
+        return User.objects.create_user(
             **validated_data,
             is_active=False,
             approval_status="pending",
             is_staff=False,
             is_superuser=False,
         )
-
-        return user
 
     def validate_password(self, value):
         """
@@ -163,41 +156,9 @@ class UserProfileSerializer(serializers.ModelSerializer):
             "name",
             "email",
             "avatar",
-            "status",
             "date_joined",
-            "phone_number",
-            "show_phone_number",
         ]
         read_only_fields = fields
-
-    def to_representation(self, instance):
-        data = super().to_representation(instance)
-
-        request = self.context.get("request")
-        viewer = request.user if request is not None else None
-
-        is_owner = (
-            viewer is not None
-            and viewer.is_authenticated
-            and viewer.pk == instance.pk
-        )
-
-        is_approved_staff = (
-            viewer is not None
-            and viewer.is_authenticated
-            and viewer.is_active
-            and viewer.approval_status == "approved"
-        )
-
-        if not is_owner:
-            data.pop("show_phone_number", None)
-
-        if not is_owner and not (
-            is_approved_staff and instance.show_phone_number
-        ):
-            data.pop("phone_number", None)
-
-        return data
 
 class DepartmentMembershipSummarySerializer(
     serializers.ModelSerializer
@@ -269,11 +230,7 @@ class CurrentUserSerializer(StaffDetailsSerializer):
 class UpdateProfileSerializer(serializers.ModelSerializer):
     email = NormalizedEmailField(
         max_length=255,
-        validators=[
-            UniqueValidator(
-                queryset=User.objects.all()
-            )
-        ],
+        validators=[UniqueValidator(queryset=User.objects.all())],
     )
     class Meta:
         model = User
@@ -281,9 +238,31 @@ class UpdateProfileSerializer(serializers.ModelSerializer):
             "name",
             "email",
             "avatar",
-            "phone_number",
-            "show_phone_number",
         ]
+
+class AdminStaffEditSerializer(serializers.ModelSerializer):
+    email = NormalizedEmailField(
+        max_length=255,
+        validators=[UniqueValidator(queryset=User.objects.all())],
+    )
+
+    class Meta:
+        model = User
+        fields = ["name", "email"]
+
+    def validate(self, attrs):
+        if self.initial_data.keys() - self.fields.keys():
+            raise serializers.ValidationError("Only name and email can be edited.")
+        if not attrs:
+            raise serializers.ValidationError("Supply a name or email to update.")
+        return attrs
+
+    def update(self, instance, validated_data):
+        instance.name = validated_data.get("name", instance.name)
+        instance.email = validated_data.get("email", instance.email)
+        instance.save(update_fields=validated_data.keys())
+        return instance
+
 
 class StaffListSerializer(serializers.ModelSerializer):
     """
@@ -297,7 +276,7 @@ class StaffListSerializer(serializers.ModelSerializer):
     )
 
     is_department_admin = serializers.SerializerMethodField()
-    
+
     class Meta:
         model = User
         fields = [
@@ -305,7 +284,6 @@ class StaffListSerializer(serializers.ModelSerializer):
             "name",
             "email",
             "avatar",
-            "status",
             "is_active",
             "profession",
             "is_department_admin",
@@ -321,6 +299,8 @@ class AdminStaffListSerializer(StaffListSerializer):
     administrative action permissions.
     """
 
+    can_edit = serializers.SerializerMethodField()
+    can_request_delete = serializers.SerializerMethodField()
     can_activate = serializers.SerializerMethodField()
     can_deactivate = serializers.SerializerMethodField()
     can_be_department_admin = serializers.SerializerMethodField()
@@ -328,6 +308,8 @@ class AdminStaffListSerializer(StaffListSerializer):
     class Meta:
         model = User
         fields = StaffListSerializer.Meta.fields + [
+            "can_edit",
+            "can_request_delete",
             "can_activate",
             "can_deactivate",
             "can_be_department_admin",
@@ -336,6 +318,21 @@ class AdminStaffListSerializer(StaffListSerializer):
 
     def get_can_be_department_admin(self, obj):
         return can_be_department_admin(obj)
+
+    def get_can_request_delete(self, obj):
+        request = self.context.get("request")
+        return (
+            request is not None
+            and can_delete_staff_accounts(request.user)
+            and obj.approval_status == "approved"
+            and not obj.is_superuser
+        )
+
+    def get_can_edit(self, obj):
+        request = self.context.get("request")
+        return request is not None and can_edit_staff(
+            request.user, obj, self.context.get("managed_department_ids", set())
+        )
 
     def get_can_activate(self, obj):
         return (
@@ -356,10 +353,7 @@ class AdminStaffListSerializer(StaffListSerializer):
         ):
             return False
 
-        managed_departments = self.context.get(
-            "managed_department_ids",
-            set()
-        )
+        managed_departments = self.context.get("managed_department_ids", set())
 
         allowed = request.user.is_superuser
         memberships = list(obj.departmentmembership_set.all())

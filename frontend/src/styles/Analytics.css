@@ -247,6 +247,30 @@
     font-size: 14px;
 }
 
+.analytics-chart-legend button {
+    padding: 8px 14px;
+    border: 1px solid #dcd8cf;
+    border-radius: 8px;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+}
+
+.analytics-chart-legend button.selected {
+    background: #4c8060;
+    color: white;
+    border-color: #4c8060;
+}
+
+.analytics-chart-legend button:hover {
+    border-color: #4c8060;
+}
+
+.analytics-chart-legend button:focus-visible {
+    outline: 2px solid #4c8060;
+    outline-offset: 3px;
+}
+
 /* For small screens */
 @media (max-width: 768px) {
     .analytics-charts {

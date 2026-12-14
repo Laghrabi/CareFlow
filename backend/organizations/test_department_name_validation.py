@@ -3,10 +3,7 @@ from django.test import TestCase
 from accounts.models import User
 
 from .models import Department
-from .serializers import (
-    DepartmentCreateSerializer,
-    DepartmentSerializer,
-)
+from .serializers import DepartmentCreateSerializer
 
 
 class DepartmentNameValidationTests(TestCase):
@@ -15,10 +12,6 @@ class DepartmentNameValidationTests(TestCase):
     def setUpTestData(cls):
         cls.department = Department.objects.create(
             name="Emergency"
-        )
-
-        cls.other_department = Department.objects.create(
-            name="Radiology"
         )
 
         cls.administrator = User.objects.create(
@@ -79,40 +72,6 @@ class DepartmentNameValidationTests(TestCase):
                 "name": "Cardiology",
                 "administrator": self.administrator.id,
             }
-        )
-
-        self.assertTrue(
-            serializer.is_valid(),
-            serializer.errors
-        )
-
-    def test_update_duplicate_name(self):
-        serializer = DepartmentSerializer(
-            self.other_department,
-            data={"name": "emergency"},
-            partial=True,
-        )
-
-        self.assertFalse(serializer.is_valid())
-        self.assertIn("name", serializer.errors)
-
-    def test_update_keep_current_name(self):
-        serializer = DepartmentSerializer(
-            self.department,
-            data={"name": "Emergency"},
-            partial=True,
-        )
-
-        self.assertTrue(
-            serializer.is_valid(),
-            serializer.errors
-        )
-
-    def test_update_current_name_capitalization(self):
-        serializer = DepartmentSerializer(
-            self.department,
-            data={"name": "EMERGENCY"},
-            partial=True,
         )
 
         self.assertTrue(

@@ -5,8 +5,8 @@ import { transferDepartmentAdministrator } from "../../api/departments";
 
 import StaffSelector from "../common/StaffSelector";
 
-import "../../styles/DepartmentDetailsModal.css";
-import "../../styles/DepartmentSettings.css";
+import "../../styles/DepartmentModals.css";
+import "../../styles/TransferDepartmentAdministratorModal.css";
 
 function TransferDepartmentAdministratorModal({
     department,
@@ -159,21 +159,21 @@ function TransferDepartmentAdministratorModal({
     return (
         <dialog
             ref={dialogRef}
-            className="department-details-modal department-edit-modal"
+            className="department-modal department-transfer-modal"
             aria-labelledby="transfer-administrator-title"
             onCancel={handleCancel}
             onClick={handleOverlayClick}
         >
 
-            <header className="department-details-header">
+            <header className="department-modal-header">
 
-                <div className="department-details-icon">
+                <div className="department-modal-icon">
                     <span className="material-symbols-outlined">
                         manage_accounts
                     </span>
                 </div>
 
-                <div className="department-details-heading">
+                <div className="department-modal-heading">
 
                     <h2 id="transfer-administrator-title">
                         Transfer Administration
@@ -185,7 +185,7 @@ function TransferDepartmentAdministratorModal({
 
                 <button
                     type="button"
-                    className="department-details-close"
+                    className="department-modal-close"
                     aria-label="Close transfer administration"
                     onClick={closeModal}
                     disabled={submitting}
@@ -199,11 +199,11 @@ function TransferDepartmentAdministratorModal({
 
             <form onSubmit={handleSubmit}>
 
-                <div className="department-edit-body">
+                <div className="department-transfer-body">
 
                     {/* Current Administrator */}
 
-                    <div className="department-edit-field">
+                    <div className="department-transfer-field">
 
                         <label htmlFor="current-administrator">
                             Current Administrator
@@ -223,11 +223,11 @@ function TransferDepartmentAdministratorModal({
 
                     {/* New Administrator */}
 
-                    <div className="department-edit-field">
+                    <div className="department-transfer-field">
 
                         <label htmlFor="new-administrator">
                             New Administrator
-                            <span className="department-edit-required">
+                            <span className="department-transfer-required">
                                 *
                             </span>
                         </label>
@@ -237,7 +237,7 @@ function TransferDepartmentAdministratorModal({
 
                         ) : loadError ? (
                             <div
-                                className="department-edit-error"
+                                className="department-form-error"
                                 role="alert"
                             >
                                 {loadError}
@@ -267,9 +267,9 @@ function TransferDepartmentAdministratorModal({
 
                     {/* Information box */}
 
-                    <div className="department-settings-information">
+                    <div className="department-transfer-information">
 
-                        <span className="department-settings-information-icon">
+                        <span className="department-transfer-information-icon">
                             i
                         </span>
 
@@ -292,7 +292,7 @@ function TransferDepartmentAdministratorModal({
 
                     {submitError && (
                         <div
-                            className="department-edit-error"
+                            className="department-form-error"
                             role="alert"
                         >
                             {submitError}
@@ -301,11 +301,11 @@ function TransferDepartmentAdministratorModal({
 
                     {/* Footer */}
 
-                    <div className="department-settings-footer">
+                    <div className="department-transfer-footer">
 
                         <button
                             type="button"
-                            className="department-settings-cancel"
+                            className="department-transfer-cancel"
                             onClick={closeModal}
                             disabled={submitting}
                         >
@@ -314,7 +314,7 @@ function TransferDepartmentAdministratorModal({
 
                         <button
                             type="submit"
-                            className="department-settings-save"
+                            className="department-transfer-submit"
                             disabled={
                                 loading ||
                                 submitting ||

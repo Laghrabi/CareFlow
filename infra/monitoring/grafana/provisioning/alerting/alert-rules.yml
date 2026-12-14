@@ -9,8 +9,7 @@ groups:
       - uid: cf-postgres-down
         title: PostgresDown
         condition: C
-        for: 10s
-        keep_firing_for: 0s
+        for: 20s
         noDataState: Alerting
         execErrState: Alerting
         labels:
@@ -54,8 +53,7 @@ groups:
       - uid: cf-redis-down
         title: RedisDown
         condition: C
-        for: 10s
-        keep_firing_for: 0s
+        for: 20s
         noDataState: Alerting
         execErrState: Alerting
         labels:
@@ -99,8 +97,7 @@ groups:
       - uid: cf-nginx-down
         title: NginxDown
         condition: C
-        for: 10s
-        keep_firing_for: 0s
+        for: 20s
         noDataState: Alerting
         execErrState: Alerting
         labels:
@@ -144,8 +141,7 @@ groups:
       - uid: cf-backend-down
         title: BackendDown
         condition: C
-        for: 10s
-        keep_firing_for: 0s
+        for: 20s
         noDataState: Alerting
         execErrState: Alerting
         labels:
@@ -189,8 +185,7 @@ groups:
       - uid: cf-vault-down
         title: VaultDown
         condition: C
-        for: 10s
-        keep_firing_for: 0s
+        for: 20s
         noDataState: Alerting
         execErrState: Alerting
         labels:
@@ -240,7 +235,6 @@ groups:
         title: HostCPUHigh
         condition: C
         for: 3m
-        keep_firing_for: 0s
         noDataState: OK
         execErrState: Alerting
         labels:
@@ -285,7 +279,6 @@ groups:
         title: HostMemoryHigh
         condition: C
         for: 3m
-        keep_firing_for: 0s
         noDataState: OK
         execErrState: Alerting
         labels:
@@ -330,7 +323,6 @@ groups:
         title: HostDiskHigh
         condition: C
         for: 5m
-        keep_firing_for: 0s
         noDataState: OK
         execErrState: Alerting
         labels:

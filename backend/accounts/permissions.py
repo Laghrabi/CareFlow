@@ -40,6 +40,16 @@ def _valid_department_id(department):
     return department_id
 
 
+def _active_admin_memberships(user, **department_filters):
+    """Build the administrator membership query without evaluating it."""
+    return DepartmentMembership.objects.filter(
+        user=user,
+        role__name="Administrator",
+        department__is_active=True,
+        **department_filters,
+    )
+
+
 def can_manage_department(user, department_id):
     """
     Check whether the user is an Administrator
@@ -54,12 +64,36 @@ def can_manage_department(user, department_id):
     if not is_active_approved_user(user):
         return False
 
-    return DepartmentMembership.objects.filter(
-        user=user,
-        department_id=department_id,
-        department__is_active=True,
-        role__name="Administrator",
-    ).exists()
+    return _active_admin_memberships(user, department_id=department_id).exists()
+
+def can_edit_staff(actor, target, managed_department_ids):
+    if (
+        not is_active_approved_user(actor)
+        or actor.pk == target.pk
+        or target.approval_status != "approved"
+    ):
+        return False
+    if actor.is_superuser:
+        return True
+    if target.is_superuser or not managed_department_ids:
+        return False
+
+    memberships = list(target.departmentmembership_set.all())
+    shares_managed_department = False
+    index = 0
+    while index < len(memberships):
+        membership = memberships[index]
+        if membership.role.name == "Administrator":
+            return False
+        if membership.department_id in managed_department_ids:
+            shares_managed_department = True
+        index += 1
+    return shares_managed_department
+
+
+def can_delete_staff_accounts(user):
+    return is_active_approved_user(user) and user.is_superuser
+
 
 def can_view_inactive_staff(user):
     """
@@ -75,11 +109,7 @@ def can_view_inactive_staff(user):
     if user.is_superuser:
         return True
 
-    return DepartmentMembership.objects.filter(
-        user=user,
-        role__name="Administrator",
-        department__is_active=True,
-    ).exists()
+    return _active_admin_memberships(user).exists()
 
 def can_be_department_admin(user):
     """
@@ -262,24 +292,23 @@ def can_create_case(user, department):
     in the specified department.
     """
 
-    return _can_participate_in_department(
-        user,
-        department
+    return _can_participate_in_department(user, department)
+
+
+def _can_manage_open_case(user, case):
+    return (
+        case is not None
+        and case.status == case.Status.OPEN
+        and _can_participate_in_department(user, case.lead_department_id)
     )
+
 
 def can_update_case(user, case):
     """
     Check whether a user can update an open case.
     """
 
-    return (
-        case is not None
-        and case.status == case.Status.OPEN
-        and _can_participate_in_department(
-            user,
-            case.lead_department_id
-        )
-    )
+    return _can_manage_open_case(user, case)
 
 def can_close_case(user, case):
     """
@@ -288,15 +317,8 @@ def can_close_case(user, case):
     """
 
     return (
-        case is not None
-        and case.status == case.Status.OPEN
-        and _can_participate_in_department(
-            user,
-            case.lead_department_id
-        )
-        and not case.tasks.filter(
-            status__in=Task.ACTIVE_STATUSES
-        ).exists()
+        _can_manage_open_case(user, case)
+        and not case.tasks.filter(status__in=Task.ACTIVE_STATUSES).exists()
     )
 
 def can_create_task(user, case, assignee, department):
@@ -306,16 +328,8 @@ def can_create_task(user, case, assignee, department):
     """
 
     return (
-        case is not None
-        and case.status == case.Status.OPEN
-        and _can_participate_in_department(
-            user,
-            case.lead_department_id
-        )
-        and can_receive_task_in_department(
-            assignee,
-            department
-        )
+        _can_manage_open_case(user, case)
+        and can_receive_task_in_department(assignee, department)
     )
 
 def can_view_task(user, task):
@@ -335,13 +349,7 @@ def can_update_task(user, task):
     an unfinished task.
     """
 
-    return (
-        _is_active_task(task)
-        and _is_eligible_current_assignee(
-            user,
-            task
-        )
-    )
+    return _is_active_task(task) and _is_eligible_current_assignee(user, task)
 
 def can_start_task(user, task):
     """
@@ -352,10 +360,7 @@ def can_start_task(user, task):
     return (
         task is not None
         and task.status == task.Status.ASSIGNED
-        and _is_eligible_current_assignee(
-            user,
-            task
-        )
+        and _is_eligible_current_assignee(user, task)
     )
 
 def can_complete_task(user, task):
@@ -370,13 +375,8 @@ def can_complete_task(user, task):
             task.Status.ASSIGNED,
             task.Status.IN_PROGRESS
         )
-        and _is_eligible_current_assignee(
-            user,
-            task
-        )
-        and not task.blockers.filter(
-            status="open"
-        ).exists()
+        and _is_eligible_current_assignee(user, task)
+        and not task.blockers.filter(status="open").exists()
     )
 
 def can_reassign_task(
@@ -416,10 +416,7 @@ def can_cancel_task(user, task):
 
     return (
         _is_active_task(task)
-        and _is_eligible_original_assigner(
-            user,
-            task
-        )
+        and _is_eligible_original_assigner(user, task)
         and not task.blockers.filter(status="open").exists()
     )
 
@@ -440,13 +437,7 @@ def can_report_blocker(user, task):
     a blocker on an unfinished task.
     """
 
-    return (
-        _is_active_task(task)
-        and _is_eligible_current_assignee(
-            user,
-            task
-        )
-    )
+    return _is_active_task(task) and _is_eligible_current_assignee(user, task)
 
 def can_assign_blocker_resolution_task(
     user,
@@ -642,11 +633,7 @@ def _has_global_analytics_access(user):
     if user.is_superuser:
         return True
 
-    return DepartmentMembership.objects.filter(
-        user=user,
-        department__is_active=True,
-        role__name="Administrator",
-    ).exists()
+    return _active_admin_memberships(user).exists()
 
 def can_view_personal_analytics(user, target_user):
     """

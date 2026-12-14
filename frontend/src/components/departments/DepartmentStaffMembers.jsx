@@ -338,7 +338,7 @@ function DepartmentStaffMembers({
 
                     {removeError && (
                         <div
-                            className="department-edit-error"
+                            className="department-form-error"
                             role="alert"
                         >
                             {removeError}
@@ -349,7 +349,7 @@ function DepartmentStaffMembers({
 
                         <button
                             type="button"
-                            className="department-edit-cancel"
+                            className="department-form-cancel"
                             onClick={cancelRemove}
                             disabled={removing}
                         >
@@ -502,12 +502,12 @@ function DepartmentStaffMembers({
                                     <span
                                         className={
                                             member.is_active
-                                                ? "department-overview-status active"
-                                                : "department-overview-status inactive"
+                                                ? "department-member-status active"
+                                                : "department-member-status inactive"
                                         }
                                     >
 
-                                        <span className="department-overview-status-dot" />
+                                        <span className="department-member-status-dot" />
 
                                         {member.is_active
                                             ? "Active"

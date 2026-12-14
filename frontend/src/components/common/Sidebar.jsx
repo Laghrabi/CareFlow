@@ -120,8 +120,6 @@ export default function Sidebar() {
             <Link to="/privacy">Privacy</Link>
             <span aria-hidden="true">•</span>
             <Link to="/terms">Terms</Link>
-            <span aria-hidden="true">•</span>
-            <a href="/status/">System Status</a>
           </div>
         </div>
       </div>

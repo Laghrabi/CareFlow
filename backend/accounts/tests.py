@@ -2144,44 +2144,16 @@ class RejectRegistrationTests(TestCase):
             self.pending_user.id
         )
 
-        self.pending_user.refresh_from_db()
+        self.assertFalse(get_user_model().objects.filter(pk=self.pending_user.pk).exists())
 
-        self.assertEqual(
-            self.pending_user.approval_status,
-            "rejected"
-        )
-
-        self.assertFalse(self.pending_user.is_active)
-
-    # =====================================================
-    # 2. Rejection preserves requested department and role
-    # =====================================================
-
-    def test_rejection_preserves_requested_department_and_role(self):
+    def test_rejection_preserves_department_and_role_records(self):
         self.client.force_login(self.admin)
 
         response = self.reject(self.pending_user.id)
 
         self.assertEqual(response.status_code, 200)
-
-        self.pending_user.refresh_from_db()
-
-        self.assertEqual(
-            self.pending_user.requested_department,
-            self.emergency
-        )
-
-        self.assertEqual(
-            self.pending_user.requested_role,
-            self.nurse_role
-        )
-
-        self.assertEqual(
-            self.pending_user.approval_status,
-            "rejected"
-        )
-
-        self.assertFalse(self.pending_user.is_active)
+        self.assertTrue(Department.objects.filter(pk=self.emergency.pk).exists())
+        self.assertTrue(Role.objects.filter(pk=self.nurse_role.pk).exists())
 
     # =====================================================
     # 3. Rejection does not create a membership
@@ -2206,15 +2178,6 @@ class RejectRegistrationTests(TestCase):
             ).exists()
         )
 
-        self.pending_user.refresh_from_db()
-
-        self.assertEqual(
-            self.pending_user.approval_status,
-            "rejected"
-        )
-
-        self.assertFalse(self.pending_user.is_active)
-
     # =====================================================
     # 4. Older registrations can still be rejected
     # =====================================================
@@ -2237,14 +2200,7 @@ class RejectRegistrationTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
 
-        old_user.refresh_from_db()
-
-        self.assertEqual(
-            old_user.approval_status,
-            "rejected"
-        )
-
-        self.assertFalse(old_user.is_active)
+        self.assertFalse(User.objects.filter(pk=old_user.pk).exists())
 
         self.assertFalse(
             DepartmentMembership.objects.filter(
@@ -2275,11 +2231,11 @@ class RejectRegistrationTests(TestCase):
             HTTP_X_CSRFTOKEN=self.get_csrf_token()
         )
 
-        self.assertEqual(login_response.status_code, 403)
+        self.assertEqual(login_response.status_code, 401)
 
         self.assertEqual(
             login_response.json()["error"],
-            "Your registration request was rejected."
+            "Invalid email or password."
         )
 
     # =====================================================
@@ -2428,16 +2384,9 @@ class RejectRegistrationTests(TestCase):
         second_response = self.reject(self.pending_user.id)
 
         self.assertEqual(first_response.status_code, 200)
-        self.assertEqual(second_response.status_code, 409)
+        self.assertEqual(second_response.status_code, 404)
 
-        self.pending_user.refresh_from_db()
-
-        self.assertEqual(
-            self.pending_user.approval_status,
-            "rejected"
-        )
-
-        self.assertFalse(self.pending_user.is_active)
+        self.assertFalse(get_user_model().objects.filter(pk=self.pending_user.pk).exists())
 
         self.assertFalse(
             DepartmentMembership.objects.filter(
@@ -2684,16 +2633,7 @@ class DepartmentScopedRejectionTests(TestCase):
             status.HTTP_200_OK
         )
 
-        self.emergency_applicant.refresh_from_db()
-
-        self.assertEqual(
-            self.emergency_applicant.approval_status,
-            "rejected"
-        )
-
-        self.assertFalse(
-            self.emergency_applicant.is_active
-        )
+        self.assertFalse(get_user_model().objects.filter(pk=self.emergency_applicant.pk).exists())
 
     # =====================================================
     # 2. Administrator cannot reject another department
@@ -2735,12 +2675,7 @@ class DepartmentScopedRejectionTests(TestCase):
             status.HTTP_200_OK
         )
 
-        self.cardiology_applicant.refresh_from_db()
-
-        self.assertEqual(
-            self.cardiology_applicant.approval_status,
-            "rejected"
-        )
+        self.assertFalse(get_user_model().objects.filter(pk=self.cardiology_applicant.pk).exists())
 
     # =====================================================
     # 4. Superuser can reject any department
@@ -2757,12 +2692,7 @@ class DepartmentScopedRejectionTests(TestCase):
             status.HTTP_200_OK
         )
 
-        self.cardiology_applicant.refresh_from_db()
-
-        self.assertEqual(
-            self.cardiology_applicant.approval_status,
-            "rejected"
-        )
+        self.assertFalse(get_user_model().objects.filter(pk=self.cardiology_applicant.pk).exists())
 
     # =====================================================
     # 5. Regular nurse cannot reject registrations
@@ -7233,26 +7163,14 @@ class RegistrationWorkflowIntegrationTests(TestCase):
 
         self.assertEqual(reject_response.status_code, 200)
 
-        # Step 3: Account remains inactive.
+        self.assertFalse(User.objects.filter(pk=sara.pk).exists())
 
-        sara.refresh_from_db()
-
-        self.assertEqual(sara.approval_status, "rejected")
-        self.assertFalse(sara.is_active)
-
-        # Step 4: Requested information remains available.
-
-        self.assertEqual(
-            sara.requested_department,
-            self.emergency
+        stale_approval = self.post_with_csrf(
+            reverse("approve-registration", kwargs={"user_id": sara.pk})
         )
+        self.assertEqual(stale_approval.status_code, 404)
 
-        self.assertEqual(
-            sara.requested_role,
-            self.nurse_role
-        )
-
-        # Step 5: No confirmed membership exists.
+        # Step 3: No confirmed membership exists.
 
         self.assertFalse(
             DepartmentMembership.objects.filter(
@@ -7260,25 +7178,30 @@ class RegistrationWorkflowIntegrationTests(TestCase):
             ).exists()
         )
 
-        # Step 6: Sara disappears from pending registrations.
+        # Step 4: Sara disappears from pending registrations.
 
         pending_response = self.client.get(self.pending_url)
 
         self.assertEqual(pending_response.status_code, 200)
         self.assertEqual(pending_response.json(), [])
 
-        # Step 7: Sara cannot log in.
+        # Step 5: Sara cannot log in.
 
         self.client.logout()
 
         login_response = self.login_sara()
 
-        self.assertEqual(login_response.status_code, 403)
+        self.assertEqual(login_response.status_code, 401)
+        self.assertEqual(login_response.json()["error"], "Invalid email or password.")
 
-        self.assertEqual(
-            login_response.json()["error"],
-            "Your registration request was rejected."
-        )
+        retry_response = self.register_sara()
+        self.assertEqual(retry_response.status_code, 201)
+        replacement = User.objects.get(email=self.registration_data["email"])
+        self.assertNotEqual(replacement.pk, sara.pk)
+        self.assertEqual(replacement.approval_status, "pending")
+        self.assertFalse(replacement.is_active)
+        self.assertEqual(replacement.requested_department, self.emergency)
+        self.assertEqual(replacement.requested_role, self.nurse_role)
 
 class DepartmentAdminPermissionTests(TestCase):
 
@@ -8829,8 +8752,7 @@ class RegistrationLifecycleGuardTests(APITestCase):
             reverse("reject-registration", kwargs={"user_id": pending.id})
         )
         self.assertEqual(response.status_code, 200)
-        pending.refresh_from_db()
-        self.assertEqual(pending.approval_status, "rejected")
+        self.assertFalse(get_user_model().objects.filter(pk=pending.pk).exists())
 
     def test_inactive_department_administrator_cannot_reject(self):
         pending = self.create_pending_user()

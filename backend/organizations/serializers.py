@@ -7,9 +7,7 @@ from .models import (
     Department,
     DepartmentMembership,
     Role,
-    RolePermission,
 )
-from accounts.permissions_catalog import ALLOWED_PERMISSIONS
 
 _INELIGIBLE_ADMINISTRATOR = "The administrator must be an active, approved user."
 
@@ -254,24 +252,6 @@ class RoleSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ["id"]
 
-
-class RolePermissionSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = RolePermission
-        fields = [
-            "id",
-            "role",
-            "codename",
-        ]
-        read_only_fields = ["id"]
-
-    def validate_codename(self, value):
-        if value not in ALLOWED_PERMISSIONS:
-            raise serializers.ValidationError(
-                "Unsupported permission codename."
-            )
-
-        return value
 
 class TransferDepartmentAdministratorSerializer(serializers.Serializer):
     new_administrator = serializers.PrimaryKeyRelatedField(

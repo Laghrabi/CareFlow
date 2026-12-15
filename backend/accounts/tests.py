@@ -11,13 +11,9 @@ from organizations.models import (
     Department,
     Role,
     DepartmentMembership,
-    RolePermission,
 )
 from unittest.mock import patch
 from .permissions import can_manage_department
-from django.contrib.auth import get_user_model
-from django.contrib.auth.models import AnonymousUser
-from django.test import TestCase
 from .permissions import (
     can_participate_in_tasks,
     can_receive_new_tasks,
@@ -2144,44 +2140,16 @@ class RejectRegistrationTests(TestCase):
             self.pending_user.id
         )
 
-        self.pending_user.refresh_from_db()
+        self.assertFalse(get_user_model().objects.filter(pk=self.pending_user.pk).exists())
 
-        self.assertEqual(
-            self.pending_user.approval_status,
-            "rejected"
-        )
-
-        self.assertFalse(self.pending_user.is_active)
-
-    # =====================================================
-    # 2. Rejection preserves requested department and role
-    # =====================================================
-
-    def test_rejection_preserves_requested_department_and_role(self):
+    def test_rejection_preserves_department_and_role_records(self):
         self.client.force_login(self.admin)
 
         response = self.reject(self.pending_user.id)
 
         self.assertEqual(response.status_code, 200)
-
-        self.pending_user.refresh_from_db()
-
-        self.assertEqual(
-            self.pending_user.requested_department,
-            self.emergency
-        )
-
-        self.assertEqual(
-            self.pending_user.requested_role,
-            self.nurse_role
-        )
-
-        self.assertEqual(
-            self.pending_user.approval_status,
-            "rejected"
-        )
-
-        self.assertFalse(self.pending_user.is_active)
+        self.assertTrue(Department.objects.filter(pk=self.emergency.pk).exists())
+        self.assertTrue(Role.objects.filter(pk=self.nurse_role.pk).exists())
 
     # =====================================================
     # 3. Rejection does not create a membership
@@ -2206,15 +2174,6 @@ class RejectRegistrationTests(TestCase):
             ).exists()
         )
 
-        self.pending_user.refresh_from_db()
-
-        self.assertEqual(
-            self.pending_user.approval_status,
-            "rejected"
-        )
-
-        self.assertFalse(self.pending_user.is_active)
-
     # =====================================================
     # 4. Older registrations can still be rejected
     # =====================================================
@@ -2237,14 +2196,7 @@ class RejectRegistrationTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
 
-        old_user.refresh_from_db()
-
-        self.assertEqual(
-            old_user.approval_status,
-            "rejected"
-        )
-
-        self.assertFalse(old_user.is_active)
+        self.assertFalse(User.objects.filter(pk=old_user.pk).exists())
 
         self.assertFalse(
             DepartmentMembership.objects.filter(
@@ -2275,11 +2227,11 @@ class RejectRegistrationTests(TestCase):
             HTTP_X_CSRFTOKEN=self.get_csrf_token()
         )
 
-        self.assertEqual(login_response.status_code, 403)
+        self.assertEqual(login_response.status_code, 401)
 
         self.assertEqual(
             login_response.json()["error"],
-            "Your registration request was rejected."
+            "Invalid email or password."
         )
 
     # =====================================================
@@ -2428,16 +2380,9 @@ class RejectRegistrationTests(TestCase):
         second_response = self.reject(self.pending_user.id)
 
         self.assertEqual(first_response.status_code, 200)
-        self.assertEqual(second_response.status_code, 409)
+        self.assertEqual(second_response.status_code, 404)
 
-        self.pending_user.refresh_from_db()
-
-        self.assertEqual(
-            self.pending_user.approval_status,
-            "rejected"
-        )
-
-        self.assertFalse(self.pending_user.is_active)
+        self.assertFalse(get_user_model().objects.filter(pk=self.pending_user.pk).exists())
 
         self.assertFalse(
             DepartmentMembership.objects.filter(
@@ -2684,16 +2629,7 @@ class DepartmentScopedRejectionTests(TestCase):
             status.HTTP_200_OK
         )
 
-        self.emergency_applicant.refresh_from_db()
-
-        self.assertEqual(
-            self.emergency_applicant.approval_status,
-            "rejected"
-        )
-
-        self.assertFalse(
-            self.emergency_applicant.is_active
-        )
+        self.assertFalse(get_user_model().objects.filter(pk=self.emergency_applicant.pk).exists())
 
     # =====================================================
     # 2. Administrator cannot reject another department
@@ -2735,12 +2671,7 @@ class DepartmentScopedRejectionTests(TestCase):
             status.HTTP_200_OK
         )
 
-        self.cardiology_applicant.refresh_from_db()
-
-        self.assertEqual(
-            self.cardiology_applicant.approval_status,
-            "rejected"
-        )
+        self.assertFalse(get_user_model().objects.filter(pk=self.cardiology_applicant.pk).exists())
 
     # =====================================================
     # 4. Superuser can reject any department
@@ -2757,12 +2688,7 @@ class DepartmentScopedRejectionTests(TestCase):
             status.HTTP_200_OK
         )
 
-        self.cardiology_applicant.refresh_from_db()
-
-        self.assertEqual(
-            self.cardiology_applicant.approval_status,
-            "rejected"
-        )
+        self.assertFalse(get_user_model().objects.filter(pk=self.cardiology_applicant.pk).exists())
 
     # =====================================================
     # 5. Regular nurse cannot reject registrations
@@ -6667,321 +6593,6 @@ class RoleListCreateTests(APITestCase):
 
         self.assertEqual(Role.objects.count(), 3)
 
-class RolePermissionModelTests(TestCase):
-
-    @classmethod
-    def setUpTestData(cls):
-        User = get_user_model()
-
-        cls.staff = User.objects.create_user(
-            email="staff@example.com",
-            name="Approved Staff",
-            password="StrongTestPassword123!",
-            approval_status="approved",
-            is_active=True,
-        )
-
-        cls.nurse = Role.objects.get(name="Nurse")
-
-        # Test-only role, not part of CareFlow's predefined roles
-        cls.coordinator = Role.objects.create(
-            name="Coordinator",
-            description="Coordinates departmental tasks.",
-        )
-
-        cls.emergency = Department.objects.create(
-            name="Emergency",
-        )
-
-    # =====================================================
-    # Creating permissions
-    # =====================================================
-
-    def test_can_create_role_permission(self):
-        permission = RolePermission.objects.create(
-            role=self.coordinator,
-            codename="tasks.view",
-        )
-
-        self.assertIsNotNone(permission.id)
-        self.assertEqual(permission.role, self.coordinator)
-        self.assertEqual(permission.codename, "tasks.view")
-
-        self.assertTrue(
-            RolePermission.objects.filter(
-                role=self.coordinator,
-                codename="tasks.view",
-            ).exists()
-        )
-
-    def test_role_can_have_multiple_permissions(self):
-        RolePermission.objects.create(
-            role=self.coordinator,
-            codename="tasks.view",
-        )
-
-        RolePermission.objects.create(
-            role=self.coordinator,
-            codename="tasks.assign",
-        )
-
-        RolePermission.objects.create(
-            role=self.coordinator,
-            codename="tasks.reassign",
-        )
-
-        self.assertEqual(
-            RolePermission.objects.filter(
-                role=self.coordinator,
-            ).count(),
-            3,
-        )
-
-    def test_different_roles_can_share_same_permission(self):
-        # Nurse already has tasks.view from migration 0007.
-        nurse_permission = RolePermission.objects.get(
-            role=self.nurse,
-            codename="tasks.view",
-        )
-
-        coordinator_permission = RolePermission.objects.create(
-            role=self.coordinator,
-            codename="tasks.view",
-        )
-
-        self.assertEqual(
-            nurse_permission.codename,
-            coordinator_permission.codename,
-        )
-
-        self.assertNotEqual(
-            nurse_permission.role,
-            coordinator_permission.role,
-        )
-
-        self.assertEqual(
-            RolePermission.objects.filter(
-                role__in=[self.nurse, self.coordinator],
-                codename="tasks.view",
-            ).count(),
-            2,
-        )
-
-    # =====================================================
-    # UniqueConstraint
-    # =====================================================
-
-    def test_duplicate_role_permission_is_rejected(self):
-        RolePermission.objects.create(
-            role=self.coordinator,
-            codename="tasks.assign",
-        )
-
-        with self.assertRaises(IntegrityError):
-            with transaction.atomic():
-                RolePermission.objects.create(
-                    role=self.coordinator,
-                    codename="tasks.assign",
-                )
-
-        self.assertEqual(
-            RolePermission.objects.filter(
-                role=self.coordinator,
-                codename="tasks.assign",
-            ).count(),
-            1,
-        )
-
-    # =====================================================
-    # String representation
-    # =====================================================
-
-    def test_role_permission_string_representation(self):
-        permission = RolePermission.objects.create(
-            role=self.coordinator,
-            codename="tasks.assign",
-        )
-
-        self.assertEqual(
-            str(permission),
-            "Coordinator - tasks.assign",
-        )
-
-    # =====================================================
-    # Reverse relationship
-    # =====================================================
-
-    def test_role_permissions_related_name(self):
-        permission1 = RolePermission.objects.create(
-            role=self.coordinator,
-            codename="tasks.view",
-        )
-
-        permission2 = RolePermission.objects.create(
-            role=self.coordinator,
-            codename="tasks.assign",
-        )
-
-        self.assertEqual(
-            self.coordinator.permissions.count(),
-            2,
-        )
-
-        self.assertIn(
-            permission1,
-            self.coordinator.permissions.all(),
-        )
-
-        self.assertIn(
-            permission2,
-            self.coordinator.permissions.all(),
-        )
-
-    # =====================================================
-    # CASCADE: Deleting an unused role
-    # =====================================================
-
-    def test_deleting_unused_role_deletes_permissions(self):
-        permission = RolePermission.objects.create(
-            role=self.coordinator,
-            codename="tasks.assign",
-        )
-
-        permission_id = permission.id
-        role_id = self.coordinator.id
-
-        self.coordinator.delete()
-
-        self.assertFalse(
-            Role.objects.filter(id=role_id).exists()
-        )
-
-        self.assertFalse(
-            RolePermission.objects.filter(
-                id=permission_id,
-            ).exists()
-        )
-
-    def test_cascade_preserves_other_roles_permissions(self):
-        coordinator_permission = RolePermission.objects.create(
-            role=self.coordinator,
-            codename="tasks.assign",
-        )
-
-        # Retrieve the permission inserted by migration 0007.
-        nurse_permission = RolePermission.objects.get(
-            role=self.nurse,
-            codename="tasks.view",
-        )
-
-        total_before = RolePermission.objects.count()
-
-        self.coordinator.delete()
-
-        self.assertFalse(
-            RolePermission.objects.filter(
-                id=coordinator_permission.id,
-            ).exists()
-        )
-
-        self.assertTrue(
-            Role.objects.filter(
-                id=self.nurse.id,
-            ).exists()
-        )
-
-        self.assertTrue(
-            RolePermission.objects.filter(
-                id=nurse_permission.id,
-            ).exists()
-        )
-
-        self.assertEqual(
-            RolePermission.objects.count(),
-            total_before - 1,
-        )
-
-    # =====================================================
-    # PROTECT: Role assigned to staff
-    # =====================================================
-
-    def test_cannot_delete_role_assigned_to_staff(self):
-        DepartmentMembership.objects.create(
-            user=self.staff,
-            department=self.emergency,
-            role=self.nurse,
-        )
-
-        with self.assertRaises(ProtectedError):
-            self.nurse.delete()
-
-        self.assertTrue(
-            Role.objects.filter(
-                id=self.nurse.id,
-            ).exists()
-        )
-
-    def test_protected_role_deletion_preserves_permissions(self):
-        membership = DepartmentMembership.objects.create(
-            user=self.staff,
-            department=self.emergency,
-            role=self.nurse,
-        )
-
-        # This permission already exists.
-        permission = RolePermission.objects.get(
-            role=self.nurse,
-            codename="tasks.view",
-        )
-
-        with self.assertRaises(ProtectedError):
-            self.nurse.delete()
-
-        self.assertTrue(
-            Role.objects.filter(
-                id=self.nurse.id,
-            ).exists()
-        )
-
-        self.assertTrue(
-            RolePermission.objects.filter(
-                id=permission.id,
-            ).exists()
-        )
-
-        self.assertTrue(
-            DepartmentMembership.objects.filter(
-                id=membership.id,
-            ).exists()
-        )
-
-    # =====================================================
-    # Deleting a permission directly
-    # =====================================================
-
-    def test_deleting_permission_does_not_delete_role(self):
-        permission = RolePermission.objects.create(
-            role=self.coordinator,
-            codename="tasks.assign",
-        )
-
-        permission_id = permission.id
-
-        permission.delete()
-
-        self.assertFalse(
-            RolePermission.objects.filter(
-                id=permission_id,
-            ).exists()
-        )
-
-        self.assertTrue(
-            Role.objects.filter(
-                id=self.coordinator.id,
-            ).exists()
-        )
-
-
 class RegistrationWorkflowIntegrationTests(TestCase):
 
     @classmethod
@@ -7233,26 +6844,14 @@ class RegistrationWorkflowIntegrationTests(TestCase):
 
         self.assertEqual(reject_response.status_code, 200)
 
-        # Step 3: Account remains inactive.
+        self.assertFalse(User.objects.filter(pk=sara.pk).exists())
 
-        sara.refresh_from_db()
-
-        self.assertEqual(sara.approval_status, "rejected")
-        self.assertFalse(sara.is_active)
-
-        # Step 4: Requested information remains available.
-
-        self.assertEqual(
-            sara.requested_department,
-            self.emergency
+        stale_approval = self.post_with_csrf(
+            reverse("approve-registration", kwargs={"user_id": sara.pk})
         )
+        self.assertEqual(stale_approval.status_code, 404)
 
-        self.assertEqual(
-            sara.requested_role,
-            self.nurse_role
-        )
-
-        # Step 5: No confirmed membership exists.
+        # Step 3: No confirmed membership exists.
 
         self.assertFalse(
             DepartmentMembership.objects.filter(
@@ -7260,25 +6859,30 @@ class RegistrationWorkflowIntegrationTests(TestCase):
             ).exists()
         )
 
-        # Step 6: Sara disappears from pending registrations.
+        # Step 4: Sara disappears from pending registrations.
 
         pending_response = self.client.get(self.pending_url)
 
         self.assertEqual(pending_response.status_code, 200)
         self.assertEqual(pending_response.json(), [])
 
-        # Step 7: Sara cannot log in.
+        # Step 5: Sara cannot log in.
 
         self.client.logout()
 
         login_response = self.login_sara()
 
-        self.assertEqual(login_response.status_code, 403)
+        self.assertEqual(login_response.status_code, 401)
+        self.assertEqual(login_response.json()["error"], "Invalid email or password.")
 
-        self.assertEqual(
-            login_response.json()["error"],
-            "Your registration request was rejected."
-        )
+        retry_response = self.register_sara()
+        self.assertEqual(retry_response.status_code, 201)
+        replacement = User.objects.get(email=self.registration_data["email"])
+        self.assertNotEqual(replacement.pk, sara.pk)
+        self.assertEqual(replacement.approval_status, "pending")
+        self.assertFalse(replacement.is_active)
+        self.assertEqual(replacement.requested_department, self.emergency)
+        self.assertEqual(replacement.requested_role, self.nurse_role)
 
 class DepartmentAdminPermissionTests(TestCase):
 
@@ -8829,8 +8433,7 @@ class RegistrationLifecycleGuardTests(APITestCase):
             reverse("reject-registration", kwargs={"user_id": pending.id})
         )
         self.assertEqual(response.status_code, 200)
-        pending.refresh_from_db()
-        self.assertEqual(pending.approval_status, "rejected")
+        self.assertFalse(get_user_model().objects.filter(pk=pending.pk).exists())
 
     def test_inactive_department_administrator_cannot_reject(self):
         pending = self.create_pending_user()

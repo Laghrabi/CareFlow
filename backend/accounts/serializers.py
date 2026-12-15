@@ -8,14 +8,6 @@ from organizations.models import (
     Role,
     DepartmentMembership,
 )
-from organizations.serializers import (
-    DepartmentSerializer,
-    DepartmentCreateSerializer,
-    DepartmentMembershipSerializer,
-    RoleSerializer,
-    RolePermissionSerializer,
-    TransferDepartmentAdministratorSerializer,
-)
 from .permissions import can_be_department_admin, can_delete_staff_accounts, can_edit_staff
 
 
@@ -42,7 +34,19 @@ def _has_active_admin_role(user):
     return False
 
 class NormalizedEmailField(serializers.EmailField):
+    """
+    Validate and normalize email addresses during serialization.
+
+    Reuse DRF's email validation, remove surrounding whitespace,
+    and normalize the email domain using Django's UserManager.
+    """
+    
     def to_internal_value(self, data):
+        """
+        Convert an incoming email value into a validated,
+        normalized email string.
+        """
+        
         email = super().to_internal_value(data)
         return User.objects.normalize_email(email.strip())
 

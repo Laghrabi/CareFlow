@@ -39,7 +39,6 @@ from .serializers import (
 )
 from collaboration.services.events import handle_event
 from collaboration.websocket_security import disconnect_user_websockets
-from workflow.models import Task
 
 logger = logging.getLogger(__name__)
 

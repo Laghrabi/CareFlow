@@ -1,23 +1,50 @@
 #!/bin/sh
 set -e
 
-# 1. Start Vault in the background and wait for it to listen
-vault server -config=/vault/config/vault.hcl &
+KEYS_FILE="/vault/keys/init-keys.json"
+TOKEN_FILE="/vault/token/app-token"
+BOOTSTRAP_ENV="/run/secrets/bootstrap.env"
+READY_FILE="/tmp/vault-ready"
+rm -f "$READY_FILE"
+
+# 0. Validate required .env secrets BEFORE starting Vault (keeps logs clean and fails fast)
+(
+  if [ ! -f "$BOOTSTRAP_ENV" ]; then
+    echo "ERROR: Bootstrap secret file $BOOTSTRAP_ENV not found." >&2
+    exit 1
+  fi
+
+  set -a
+  . "$BOOTSTRAP_ENV"
+  set +a
+
+  for var in POSTGRES_DB POSTGRES_USER POSTGRES_PASSWORD DJANGO_SECRET_KEY \
+             GRAFANA_ADMIN_PASSWORD DISCORD_WEBHOOK_URL \
+             DJANGO_SUPERUSER_EMAIL DJANGO_SUPERUSER_NAME DJANGO_SUPERUSER_PASSWORD \
+             DEV_STAFF_PASSWORD DB_HOST DB_PORT; do
+    if [ -z "$(printenv "$var" 2>/dev/null)" ]; then
+      echo "ERROR: Required secret '$var' is missing or empty in .env" >&2
+      exit 1
+    fi
+  done
+)
+
+# 1. Start Vault as non-root user 'vault' (UID 100) and wait for it to listen
+chown -R vault:vault /vault/file
+su-exec vault vault server -config=/vault/config/vault.hcl &
 VAULT_PID=$!
 
-trap "kill -TERM $VAULT_PID 2>/dev/null" TERM INT
+trap 'kill -TERM $VAULT_PID 2>/dev/null || true' EXIT TERM INT
 
 until wget -q -O - "http://127.0.0.1:8200/v1/sys/health?standbyok=true&uninitcode=200&sealedcode=200" >/dev/null 2>&1; do
   sleep 1
 done
 
-KEYS_FILE="/vault/keys/init-keys.json"
-TOKEN_FILE="/vault/token/app-token"
 mkdir -p /vault/keys /vault/token /vault/secrets/db /vault/secrets/grafana
 
 # Run init, unseal, seeding, and file rendering in a subshell so PID 1 never retains ROOT_TOKEN or .env secrets
 (
-  # 2. Initialize Vault on first boot (keys stored in a dedicated vault-only volume)
+  # 2. Initialize Vault on first boot (keys stored in a root-only vault volume unreadable by UID 100)
   if ! wget -qO- "http://127.0.0.1:8200/v1/sys/init" | grep -q '"initialized":true'; then
     vault operator init -address=http://127.0.0.1:8200 -key-shares=1 -key-threshold=1 -format=json > "${KEYS_FILE}.tmp"
     chmod 600 "${KEYS_FILE}.tmp"
@@ -40,40 +67,32 @@ mkdir -p /vault/keys /vault/token /vault/secrets/db /vault/secrets/grafana
     vault secrets enable -path=secret kv-v2
   fi
 
-  if [ -f /run/bootstrap.env ]; then
-    set -a
-    . /run/bootstrap.env
-    set +a
-  fi
+  set -a
+  . "$BOOTSTRAP_ENV"
+  set +a
 
-  # 5. Seed isolated secrets per service on first boot
+  # 5. Seed isolated secrets per service from .env on first boot
+
   if ! vault kv get secret/careflow/backend >/dev/null 2>&1; then
-    GEN_DJANGO_KEY=$(head -c 32 /dev/urandom | base64 | tr -dc 'a-zA-Z0-9' | head -c 32)
-    GEN_DB_PASS=$(head -c 24 /dev/urandom | base64 | tr -dc 'a-zA-Z0-9' | head -c 24)
-    GEN_GRAFANA_PASS=$(head -c 24 /dev/urandom | base64 | tr -dc 'a-zA-Z0-9' | head -c 24)
-
-    DB_PASS="${POSTGRES_PASSWORD:-$GEN_DB_PASS}"
-    GRAFANA_PASS="${GRAFANA_ADMIN_PASSWORD:-$GEN_GRAFANA_PASS}"
-
     vault kv put secret/careflow/backend \
-      DB_HOST="${DB_HOST:-db}" \
-      DB_PORT="${DB_PORT:-5432}" \
-      POSTGRES_DB="${POSTGRES_DB:-careflow_db}" \
-      POSTGRES_USER="${POSTGRES_USER:-careflow_user}" \
-      POSTGRES_PASSWORD="$DB_PASS" \
-      DJANGO_SECRET_KEY="${DJANGO_SECRET_KEY:-$GEN_DJANGO_KEY}" \
-      DJANGO_SUPERUSER_EMAIL="${DJANGO_SUPERUSER_EMAIL:-}" \
-      DJANGO_SUPERUSER_NAME="${DJANGO_SUPERUSER_NAME:-}" \
-      DJANGO_SUPERUSER_PASSWORD="${DJANGO_SUPERUSER_PASSWORD:-}" \
-      DEV_STAFF_PASSWORD="${DEV_STAFF_PASSWORD:-}"
+      DB_HOST="${DB_HOST}" \
+      DB_PORT="${DB_PORT}" \
+      POSTGRES_DB="$POSTGRES_DB" \
+      POSTGRES_USER="$POSTGRES_USER" \
+      POSTGRES_PASSWORD="$POSTGRES_PASSWORD" \
+      DJANGO_SECRET_KEY="$DJANGO_SECRET_KEY" \
+      DJANGO_SUPERUSER_EMAIL="$DJANGO_SUPERUSER_EMAIL" \
+      DJANGO_SUPERUSER_NAME="$DJANGO_SUPERUSER_NAME" \
+      DJANGO_SUPERUSER_PASSWORD="$DJANGO_SUPERUSER_PASSWORD" \
+      DEV_STAFF_PASSWORD="$DEV_STAFF_PASSWORD"
 
     vault kv put secret/careflow/postgres \
-      POSTGRES_PASSWORD="$DB_PASS"
+      POSTGRES_PASSWORD="$POSTGRES_PASSWORD"
 
     vault kv put secret/careflow/grafana \
-      GRAFANA_ADMIN_PASSWORD="$GRAFANA_PASS" \
-      DISCORD_WEBHOOK_URL="${DISCORD_WEBHOOK_URL:-}"
-  elif [ -n "${DISCORD_WEBHOOK_URL:-}" ]; then
+      GRAFANA_ADMIN_PASSWORD="$GRAFANA_ADMIN_PASSWORD" \
+      DISCORD_WEBHOOK_URL="$DISCORD_WEBHOOK_URL"
+  else
     vault kv patch secret/careflow/grafana DISCORD_WEBHOOK_URL="$DISCORD_WEBHOOK_URL" >/dev/null
   fi
 
@@ -93,14 +112,24 @@ mkdir -p /vault/keys /vault/token /vault/secrets/db /vault/secrets/grafana
   chmod 600 /vault/secrets/grafana/discord_webhook_url.tmp
   mv /vault/secrets/grafana/discord_webhook_url.tmp /vault/secrets/grafana/discord_webhook_url
 
-  # 7. Create a read-only token for backend (never give backend the root token)
+  # 7. Atomically rotate read-only orphan token for backend (write new token before revoking old)
   vault policy write careflow-backend /vault/config/backend-policy.hcl
-  BACKEND_TOKEN=$(vault token create -policy=careflow-backend -field=token)
+  OLD_TOKEN=""
+  if [ -f "$TOKEN_FILE" ]; then
+    OLD_TOKEN=$(cat "$TOKEN_FILE")
+  fi
+  BACKEND_TOKEN=$(vault token create -orphan -policy=careflow-backend -field=token)
 
   printf '%s' "$BACKEND_TOKEN" > "${TOKEN_FILE}.tmp"
   chown 10001:10001 "${TOKEN_FILE}.tmp"
   chmod 600 "${TOKEN_FILE}.tmp"
   mv "${TOKEN_FILE}.tmp" "$TOKEN_FILE"
+
+  if [ -n "$OLD_TOKEN" ]; then
+    vault token revoke "$OLD_TOKEN" >/dev/null 2>&1 || true
+  fi
+
+  touch "$READY_FILE"
 )
 
 wait $VAULT_PID

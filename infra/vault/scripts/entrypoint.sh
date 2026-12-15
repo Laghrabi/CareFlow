@@ -7,28 +7,6 @@ BOOTSTRAP_ENV="/run/secrets/bootstrap.env"
 READY_FILE="/tmp/vault-ready"
 rm -f "$READY_FILE"
 
-# 0. Validate required .env secrets BEFORE starting Vault (keeps logs clean and fails fast)
-(
-  if [ ! -f "$BOOTSTRAP_ENV" ]; then
-    echo "ERROR: Bootstrap secret file $BOOTSTRAP_ENV not found." >&2
-    exit 1
-  fi
-
-  set -a
-  . "$BOOTSTRAP_ENV"
-  set +a
-
-  for var in POSTGRES_DB POSTGRES_USER POSTGRES_PASSWORD DJANGO_SECRET_KEY \
-             GRAFANA_ADMIN_PASSWORD DISCORD_WEBHOOK_URL \
-             DJANGO_SUPERUSER_EMAIL DJANGO_SUPERUSER_NAME DJANGO_SUPERUSER_PASSWORD \
-             DB_HOST DB_PORT; do
-    if [ -z "$(printenv "$var" 2>/dev/null)" ]; then
-      echo "ERROR: Required secret '$var' is missing or empty in .env" >&2
-      exit 1
-    fi
-  done
-)
-
 # 1. Start Vault as non-root user 'vault' (UID 100) and wait for it to listen
 chown -R vault:vault /vault/file
 su-exec vault vault server -config=/vault/config/vault.hcl &
@@ -67,9 +45,7 @@ mkdir -p /vault/keys /vault/token /vault/secrets/db /vault/secrets/grafana
     vault secrets enable -path=secret kv-v2
   fi
 
-  set -a
   . "$BOOTSTRAP_ENV"
-  set +a
 
   # 5. Seed isolated secrets per service from .env on first boot
 

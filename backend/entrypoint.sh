@@ -20,12 +20,6 @@ fi
 source /usr/local/bin/with-vault
 
 python manage.py migrate --noinput
-
-if [ "${DJANGO_DEBUG:-0}" = "1" ] && [ "$(echo "${SEED_DEV_DATA:-false}" | tr '[:upper:]' '[:lower:]')" = "true" ]; then
-    python manage.py seed_dev_data --confirm-local --with-staff
-fi
-
-# Collect static files into shared volume
-python manage.py collectstatic --noinput 2>/dev/null || true
+python manage.py initialize_superuser
 
 exec daphne -b 0.0.0.0 -p 8000 "${DJANGO_ASGI_APP:-config.asgi:application}"

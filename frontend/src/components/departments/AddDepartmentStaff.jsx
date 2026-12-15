@@ -133,7 +133,7 @@ function AddDepartmentStaff({
 
                 <button
                     type="button"
-                    className="department-details-close"
+                    className="department-modal-close"
                     aria-label="Close staff selector"
                     onClick={onCancel}
                     disabled={submitting}
@@ -147,7 +147,7 @@ function AddDepartmentStaff({
 
             {submitError && (
                 <div
-                    className="department-edit-error"
+                    className="department-form-error"
                     role="alert"
                 >
                     {submitError}
@@ -159,14 +159,14 @@ function AddDepartmentStaff({
 
             ) : loadError ? (
                 <div
-                    className="department-edit-error"
+                    className="department-form-error"
                     role="alert"
                 >
                     <span>{loadError}</span>
 
                     <button
                         type="button"
-                        className="department-edit-cancel"
+                        className="department-form-cancel"
                         onClick={retry}
                     >
                         Retry
@@ -190,7 +190,7 @@ function AddDepartmentStaff({
 
                 <button
                     type="button"
-                    className="department-edit-cancel"
+                    className="department-form-cancel"
                     onClick={onCancel}
                     disabled={submitting}
                 >
@@ -199,7 +199,7 @@ function AddDepartmentStaff({
 
                 <button
                     type="button"
-                    className="department-edit-submit"
+                    className="department-form-submit"
                     onClick={handleAssign}
                     disabled={
                         loading ||

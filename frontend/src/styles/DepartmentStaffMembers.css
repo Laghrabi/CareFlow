@@ -276,6 +276,37 @@
     font-weight: 500;
 }
 
+/* Staff account status */
+
+.department-member-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+
+    padding: 6px 12px;
+    border-radius: 20px;
+
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.department-member-status.active {
+    background-color: #e1ecdf;
+    color: #4a7c59;
+}
+
+.department-member-status.inactive {
+    background-color: #fce8e6;
+    color: #b83230;
+}
+
+.department-member-status-dot {
+    width: 7px;
+    height: 7px;
+    background-color: currentColor;
+    border-radius: 50%;
+}
+
 /* Remove button */
 
 .department-member-remove {

@@ -1,5 +1,6 @@
 from unittest.mock import patch
 
+from django.db import DatabaseError
 from django.test import TestCase
 from rest_framework import status
 from rest_framework.test import APIRequestFactory, force_authenticate
@@ -67,16 +68,6 @@ class DepartmentMembershipRoleTests(TestCase):
             user=self.administrator,
             department=self.department,
             role=self.administrator_role
-        )
-
-        self.audit_patcher = patch(
-            "organizations.views.record_audit_event"
-        )
-
-        self.audit_mock = self.audit_patcher.start()
-
-        self.addCleanup(
-            self.audit_patcher.stop
         )
 
     def create_membership_request(self, data):
@@ -347,64 +338,17 @@ class DepartmentMembershipRoleTests(TestCase):
             self.administrator_role
         )
 
-    def test_successful_transfer_calls_audit_service(self):
+    def test_department_save_failure_rolls_back_transfer(self):
+        original_updated_at = self.department.updated_at
 
-        response = self.transfer_request(
-            self.administrator,
-            self.department,
-            self.nurse
-        )
-
-        self.assertEqual(
-            response.status_code,
-            status.HTTP_200_OK
-        )
-
-        self.audit_mock.assert_called_once()
-
-        audit_arguments = self.audit_mock.call_args.kwargs
-
-        self.assertEqual(
-            audit_arguments["action"],
-            "department.administrator.transferred"
-        )
-
-        self.assertEqual(
-            audit_arguments["metadata"]["previous_administrator_id"],
-            self.administrator.id
-        )
-
-        self.assertEqual(
-            audit_arguments["metadata"]["new_administrator_id"],
-            self.nurse.id
-        )
-
-        self.assertTrue(
-            audit_arguments["metadata"][
-                "previous_administrator_remained_member"
-            ]
-        )
-
-        self.assertEqual(
-            audit_arguments["metadata"]["previous_restored_role_id"],
-            self.doctor_role.id
-        )
-
-    def test_audit_failure_rolls_back_transfer(self):
-
-        self.audit_mock.side_effect = RuntimeError(
-            "Audit write failed"
-        )
-
-        with self.assertRaisesRegex(
-            RuntimeError,
-            "Audit write failed"
+        with patch.object(
+            Department, "save", side_effect=DatabaseError("Department write failed")
         ):
-            self.transfer_request(
-                self.administrator,
-                self.department,
-                self.nurse
-            )
+            with self.assertRaisesMessage(DatabaseError, "Department write failed"):
+                self.transfer_request(self.administrator, self.department, self.nurse)
+
+        self.department.refresh_from_db()
+        self.assertEqual(self.department.updated_at, original_updated_at)
 
         self.administrator_membership.refresh_from_db()
 

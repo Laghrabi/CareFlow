@@ -16,6 +16,7 @@ export default function Notifications({
   setReadStatus,
 }) {
   const [notifications, setNotifications] = useState([]);
+  const [socketRefresh, setSocketRefresh] = useState(0);
 
   const unreadCount = notifications.filter(
     (notification) => !notification.is_read
@@ -36,7 +37,18 @@ export default function Notifications({
         });
 
         if (!controller.signal.aborted) {
-          setNotifications(data.notifications);
+          setNotifications((current) => {
+            const readIds = new Set(
+              current.filter((notification) => notification.is_read)
+                .map((notification) => notification.id)
+            );
+
+            return data.notifications.map((notification) =>
+              readIds.has(notification.id)
+                ? { ...notification, is_read: true }
+                : notification
+            );
+          });
           setNotificationStatus("ready");
         }
       } catch {
@@ -47,7 +59,44 @@ export default function Notifications({
     }
     loadNotifications();
     return () => controller.abort();
-  }, [notificationRetry, setNotificationStatus]);
+  }, [notificationRetry, setNotificationStatus, socketRefresh]);
+
+  useEffect(() => {
+    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+    const url = `${protocol}//${window.location.host}/ws/notifications/`;
+    let socket;
+    let reconnectTimer;
+
+    function refreshNotifications() {
+      setSocketRefresh((current) => current + 1);
+    }
+
+    function connect() {
+      socket = new WebSocket(url);
+      socket.onopen = refreshNotifications;
+      socket.onmessage = (event) => {
+        try {
+          const data = JSON.parse(event.data);
+          if (data?.type === "notification" && typeof data.message === "string") {
+            refreshNotifications();
+          }
+        } catch {
+        }
+      };
+      socket.onclose = () => {
+        reconnectTimer = window.setTimeout(connect, 3000);
+      };
+    }
+
+    connect();
+    return () => {
+      window.clearTimeout(reconnectTimer);
+      socket.onopen = null;
+      socket.onmessage = null;
+      socket.onclose = null;
+      socket.close();
+    };
+  }, []);
 
   async function handleMarkAsRead(id, button) {
     if (

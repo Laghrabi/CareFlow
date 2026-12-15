@@ -4,9 +4,11 @@ import Sidebar from "../../components/common/Sidebar";
 import Topbar from "../../components/common/Topbar";
 import Notifications from "../../components/common/Notifications";
 import StatCard from "../../components/common/StatCard";
-import { closeCase, getCase, getCases } from "../../api/cases";
+import TaskBlockers from "../../components/cases/TaskBlockers";
+import { EditCaseForm, ReassignTaskForm } from "../../components/cases/WorkflowForms";
+import { closeCase, createCaseComment, getCase, getCaseComments, getCases, updateCase } from "../../api/cases";
 import {
-  cancelTask, createTask, getAssignableStaff, isUnfinished,
+  cancelTask, createTask, getAssignableStaff, isUnfinished, reassignTask,
   taskPayload, taskStatuses, workflowMemberships,
 } from "../../api/tasks";
 import { getDepartments } from "../../api/auth";
@@ -22,6 +24,99 @@ const cards = [
   ["blocked_cases", "BLOCKED CASES", "warning", "amber"],
   ["closed_cases", "CLOSED CASES", "task_alt", "green"],
 ];
+
+const commentLimit = 200;
+
+function CaseComments({ caseId, isOpen, disabled, profile }) {
+  const [result, setResult] = useState(null);
+  const [attempt, setAttempt] = useState(0);
+  const [draft, setDraft] = useState("");
+  const [feedback, setFeedback] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
+  const submitInProgress = useRef(false);
+  const comments = result?.data;
+  const content = draft.trim();
+  const length = Array.from(content).length;
+  const canSubmit = isOpen && !disabled && comments && length > 0 && length <= commentLimit;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    getCaseComments(caseId, { signal })
+      .then((data) => { if (!signal.aborted) setResult({ data }); })
+      .catch((error) => { if (!signal.aborted) setResult({ error: error.message }); });
+    return () => controller.abort();
+  }, [caseId, attempt]);
+
+  async function submitComment(event) {
+    event.preventDefault();
+    if (!canSubmit || submitInProgress.current) return;
+    submitInProgress.current = true;
+    setSubmitting(true);
+    setFeedback(null);
+    try {
+      const comment = await createCaseComment(caseId, content);
+      setResult(({ data }) => ({ data: [...data, comment] }));
+      setDraft("");
+      setFeedback({ message: "Comment added." });
+    } catch (error) {
+      setFeedback({ error: error.message });
+    } finally {
+      submitInProgress.current = false;
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <>
+      <h3>Comments</h3>
+      {!result && <p role="status">Loading comments…</p>}
+      {result?.error && (
+        <div className="cases-actions">
+          <p role="alert">Could not load comments. {result.error}</p>
+          <button type="button" className="cf-small-button" onClick={() => {
+            setResult(null);
+            setAttempt((previous) => previous + 1);
+          }}>Retry comments</button>
+        </div>
+      )}
+      {comments?.length === 0 && <p>No comments yet.</p>}
+      {comments?.length > 0 && (
+        <ul className="cases-task-list">
+          {comments.map(({ id, author, content, created_at }) => (
+            <li key={id}>
+              {author === null ? "Unknown author" : author === profile?.id && profile.name
+                ? profile.name : `User #${author}`}
+              {" · "}
+              <time dateTime={created_at}>{new Date(created_at).toLocaleString()}</time>
+              <p className="cases-comment-content">{content}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+      {isOpen && comments && (
+        <form onSubmit={submitComment}>
+          <fieldset className="create-fields create-fieldset" disabled={disabled || submitting}>
+            <label className="create-field create-full-width">Add a comment
+              <textarea rows={3} required value={draft} aria-describedby={`comment-length-${caseId}`}
+                onChange={(event) => setDraft(event.target.value)} />
+            </label>
+            <div className="create-full-width cases-actions">
+              <button type="submit" className="cf-small-button primary" disabled={!canSubmit}>
+                {submitting ? "Posting…" : "Post comment"}
+              </button>
+              <span id={`comment-length-${caseId}`}>
+                {length > commentLimit ? "Comment must not exceed 200 characters." : `${length}/${commentLimit} characters`}
+              </span>
+            </div>
+          </fieldset>
+        </form>
+      )}
+      {feedback?.error && <p role="alert">{feedback.error}</p>}
+      {feedback?.message && <p role="status">{feedback.message}</p>}
+    </>
+  );
+}
 
 export default function CasesList() {
   const [showNotifications, setShowNotifications] = useState(false);
@@ -69,7 +164,7 @@ export default function CasesList() {
     if (selectedId === null) return;
     const controller = new AbortController();
     getCase(selectedId, { signal: controller.signal })
-      .then((data) => { if (!controller.signal.aborted) setDetails({ data }); })
+      .then((data) => { if (!controller.signal.aborted) setDetails({ data, refresh }); })
       .catch((error) => { if (!controller.signal.aborted) setDetails({ error: error.message }); });
     return () => controller.abort();
   }, [selectedId, refresh]);
@@ -117,15 +212,17 @@ export default function CasesList() {
     setRefresh((version) => version + 1);
   }
 
-  async function save(action, message, confirmation) {
-    if (busy.current || (confirmation && !window.confirm(confirmation))) return;
+  async function save(action, message, confirmation, keepDetails = false) {
+    if (busy.current || details?.refresh !== refresh || (confirmation && !window.confirm(confirmation))) return;
     busy.current = true;
     setSaving(true);
     setFeedback(null);
     try {
       await action();
       setFeedback({ message });
-      reload();
+      if (keepDetails) setRefresh((version) => version + 1);
+      else reload();
+      return true;
     } catch (error) {
       setFeedback({ error: error.message });
     } finally {
@@ -222,12 +319,13 @@ export default function CasesList() {
                 <tbody>
                   {matches.map((item) => {
                     const expanded = selectedId === item.id;
+                    const leadDepartment = departments?.data?.find(({ id }) => id === item.lead_department)?.name ??
+                      `Department #${item.lead_department}`;
                     return (
                       <Fragment key={item.id}>
                         <tr className={expanded ? "cases-selected" : undefined}>
                           <th scope="row">#{item.id} · {item.title}</th>
-                          <td>{departments?.data?.find(({ id }) => id === item.lead_department)?.name ??
-                            `Department #${item.lead_department}`}</td>
+                          <td>{leadDepartment}</td>
                           <td>{item.status === "open" ? "Open" : "Closed"}</td>
                           <td>{priorities[item.priority]}</td>
                           <td>
@@ -254,23 +352,48 @@ export default function CasesList() {
                                 {saving && <p role="status">Saving…</p>}
                                 {record && (
                                   <>
-                                    <p>Patient: {record.patient_full_name} · {record.status === "open" ? "Open" : "Closed"}</p>
+                                    <h3>Case information</h3>
+                                    <p>Patient: {record.patient_full_name} · Status: {record.status === "open" ? "Open" : "Closed"}</p>
+                                    <p>Lead department: {leadDepartment} · Priority: {priorities[record.priority]}</p>
+                                    {canManage && (
+                                      <EditCaseForm record={record} priorities={priorities} disabled={saving}
+                                        onSave={(body) => save(() => updateCase(record.id, body), "Case updated.")} />
+                                    )}
                                     <h3>Associated tasks</h3>
                                     {!record.tasks.length && <p>No tasks for this case.</p>}
                                     <ul className="cases-task-list">
-                                      {record.tasks.map((task) => (
-                                        <li key={task.id}>
-                                          {task.title} · {taskStatuses[task.status]}
-                                          {inLeadDepartment && task.original_assigner === profile?.id && isUnfinished(task) && (
-                                            <button type="button" className="cf-small-button" disabled={saving}
-                                              aria-label={`Cancel task: ${task.title}`}
-                                              onClick={() => save(() => cancelTask(task.id), "Task cancelled.", "Cancel this task?")}>
-                                              Cancel task
-                                            </button>
-                                          )}
-                                        </li>
-                                      ))}
+                                      {record.tasks.map((task) => {
+                                        const isOriginalAssigner = inLeadDepartment && task.original_assigner === profile?.id;
+                                        const isCurrentAssignee = task.current_assignee === profile?.id &&
+                                          memberships.some(({ department_id }) => department_id === task.assigned_department);
+                                        const assignedDepartment = departments?.data?.find(({ id }) => id === task.assigned_department);
+                                        const assigneeName = task.current_assignee === profile?.id
+                                          ? profile.name
+                                          : staffOptions.find(({ user }) => user === task.current_assignee)?.user_name;
+                                        return (
+                                          <li key={task.id}>
+                                            {task.title} · {taskStatuses[task.status]}
+                                            <p>
+                                              Assignee: {assigneeName || `User #${task.current_assignee}`} · Department: {assignedDepartment?.name ?? `Department #${task.assigned_department}`}
+                                              {task.due_at && ` · Due ${new Date(task.due_at).toLocaleString()}`}
+                                            </p>
+                                            <TaskBlockers task={task} caseStatus={record.status} canAct={isCurrentAssignee}
+                                              disabled={saving || details.refresh !== refresh} refresh={refresh}
+                                              onSave={(action, message) => save(action, message, undefined, true)}
+                                              onCancel={isOriginalAssigner
+                                                ? () => save(() => cancelTask(task.id), "Task cancelled.", "Cancel this task?")
+                                                : undefined} />
+                                            {isUnfinished(task) && (isOriginalAssigner || isCurrentAssignee) && (
+                                              <ReassignTaskForm task={task} departments={destinations} disabled={saving}
+                                                onSave={(body) => save(() => reassignTask(task.id, body), "Task reassigned.")} />
+                                            )}
+                                          </li>
+                                        );
+                                      })}
                                     </ul>
+                                    <CaseComments key={record.id} caseId={record.id} isOpen={record.status === "open"}
+                                      disabled={saving || details.refresh !== refresh} profile={profile} />
+                                    {canManage && <h3>Case management</h3>}
                                     {canManage && !record.tasks.some(isUnfinished) && (
                                       <button type="button" className="cf-small-button" disabled={saving}
                                         onClick={() => save(() => closeCase(record.id), "Case closed.", "Close this case?")}>Close case</button>

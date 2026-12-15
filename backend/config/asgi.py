@@ -19,7 +19,10 @@ from channels.routing import ProtocolTypeRouter, URLRouter
 from channels.auth import AuthMiddlewareStack
 from channels.security.websocket import AllowedHostsOriginValidator
 
-from collaboration.routing import websocket_urlpatterns
+from collaboration.routing import websocket_urlpatterns as collaboration_patterns
+from analytics.routing import websocket_urlpatterns as analytics_patterns
+
+websocket_urlpatterns = collaboration_patterns + analytics_patterns 
 
 application = ProtocolTypeRouter({
     "http": django_asgi_app,

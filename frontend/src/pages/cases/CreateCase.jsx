@@ -224,6 +224,7 @@ export default function CreateCase() {
                 <label className="create-field">Task Department
                   <select name="assigned_department" value={departmentId} disabled={!destinations.length}
                     required onChange={(event) => {
+                      if (event.target.value === departmentId) return;
                       setDepartmentId(event.target.value);
                       setStaff(null);
                       setStaffError("");

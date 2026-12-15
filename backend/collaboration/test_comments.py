@@ -1,22 +1,27 @@
+from datetime import date
+from unittest.mock import patch
+
 from django.contrib.auth import get_user_model
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from collaboration.models import Comment
+from collaboration.models import Comment, Notification
+from collaboration.services.events import handle_event
 from organizations.models import Department
-from workflow.models import Case
+from workflow.models import Case, Task
 
 
 class CommentAPITests(APITestCase):
     """
     Advanced Comments API tests:
-    - CRUD behavior
+    - Read and create behavior
     - Authentication and authorization
     - Validation
     - Case isolation
     - Field spoofing
     - Data integrity
+    - Notification recipients, commit callbacks, and rollback
     """
 
     @classmethod
@@ -78,14 +83,20 @@ class CommentAPITests(APITestCase):
         # Two independent cases
         cls.case = Case.objects.create(
             title="Comments test case A",
-            case_type="consultation",
+            patient_full_name="Test Patient A",
+            date_of_birth=date(1990, 1, 1),
+            cni="TEST-COMMENT-A",
+            gender=Case.Gender.FEMALE,
             lead_department=cls.emergency,
             created_by=cls.doctor,
         )
 
         cls.other_case = Case.objects.create(
             title="Comments test case B",
-            case_type="consultation",
+            patient_full_name="Test Patient B",
+            date_of_birth=date(1992, 2, 2),
+            cni="TEST-COMMENT-B",
+            gender=Case.Gender.MALE,
             lead_department=cls.radiology,
             created_by=cls.other_doctor,
         )
@@ -623,3 +634,141 @@ class CommentAPITests(APITestCase):
             response.data["comments"][0]["author"],
             None
         )
+
+    # Notification tests for the updated comment POST endpoint.
+
+    def make_task(self, assignee, task_status=Task.Status.ASSIGNED, case=None):
+        # Direct ORM creation isolates comment tests from task creation events.
+        case = case if case is not None else self.case
+        return Task.objects.create(
+            case=case,
+            title="Comment notification test task",
+            assigned_department=case.lead_department,
+            original_assigner=case.created_by,
+            current_assignee=assignee,
+            status=task_status,
+        )
+
+    def assert_comment_notifications(self, *recipients):
+        expected = [
+            (recipient.pk, f"A new comment was added to case {self.case.pk}.", False)
+            for recipient in recipients
+        ]
+        actual = Notification.objects.values_list("recipient_id", "message", "is_read")
+        # assertCountEqual checks exact rows, including duplicates, without relying on set order.
+        self.assertCountEqual(actual, expected)
+
+    def test_comment_notifies_creator_when_another_user_posts(self):
+        self.client.force_authenticate(user=self.other_doctor)
+        response = self.client.post(self.url, {"content": "New update"}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assert_comment_notifications(self.doctor)
+
+    def test_comment_notifies_only_eligible_active_assignees_once(self):
+        User = get_user_model()
+        active_users = [
+            User.objects.create_user(
+                email=f"comments.active.{i}@example.test",
+                name=f"Active Assignee {i}",
+                password="test-password-123!",
+                is_active=True,
+                approval_status="approved",
+            )
+            for i in range(2)
+        ]
+        # All three active statuses count. Two tasks for one user still give one alert.
+        self.make_task(self.other_doctor, Task.Status.ASSIGNED)
+        self.make_task(self.other_doctor, Task.Status.IN_PROGRESS)
+        self.make_task(active_users[0], Task.Status.BLOCKED)
+        self.make_task(active_users[0], Task.Status.COMPLETED)
+        self.make_task(active_users[1], Task.Status.COMPLETED)
+        self.make_task(active_users[1], Task.Status.CANCELLED)
+        self.make_task(active_users[1], case=self.other_case)
+        self.make_task(self.pending_user)
+        self.make_task(self.rejected_user)
+        self.make_task(self.inactive_user)
+        self.make_task(self.doctor)  # Actor is also an assignee.
+
+        response = self.client.post(self.url, {"content": "Staff update"}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assert_comment_notifications(self.other_doctor, active_users[0])
+
+    def test_creator_and_assignee_overlap_does_not_duplicate_notification(self):
+        self.make_task(self.doctor)
+        self.make_task(self.other_doctor)
+        self.client.force_authenticate(user=self.other_doctor)
+        response = self.client.post(self.url, {"content": "Assigned user update"}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assert_comment_notifications(self.doctor)
+
+    def test_comment_without_other_recipients_still_succeeds(self):
+        response = self.client.post(self.url, {"content": "My own note"}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(Comment.objects.count(), 1)
+        self.assert_comment_notifications()
+
+    def test_invalid_forbidden_and_read_requests_do_not_notify(self):
+        self.make_task(self.other_doctor)
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        response = self.client.post(self.url, {"content": ""}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.client.force_authenticate(user=self.pending_user)
+        response = self.client.post(self.url, {"content": "Forbidden"}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.client.force_authenticate(user=self.doctor)
+        self.case.status = Case.Status.CLOSED
+        self.case.save(update_fields=["status"])
+        response = self.client.post(self.url, {"content": "Closed"}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(Comment.objects.count(), 0)
+        self.assert_comment_notifications()
+
+    def test_comment_broadcast_is_deferred_and_targets_recipient_group(self):
+        self.make_task(self.other_doctor)
+        with patch("collaboration.services.notifications.get_channel_layer") as layer, \
+             patch("collaboration.services.notifications.async_to_sync") as adapter:
+            with self.captureOnCommitCallbacks(execute=True) as callbacks:
+                response = self.client.post(self.url, {"content": "Live update"}, format="json")
+                self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+                self.assert_comment_notifications(self.other_doctor)
+                layer.assert_not_called()
+            self.assertEqual(len(callbacks), 1)
+            layer.assert_called_once_with()
+            adapter.assert_called_once_with(layer.return_value.group_send)
+            adapter.return_value.assert_called_once_with(
+                f"user.{self.other_doctor.pk}",
+                {"type": "notification.message", "message": f"A new comment was added to case {self.case.pk}."},
+            )
+
+    def test_notification_failure_rolls_back_comment_and_previous_notification(self):
+        # A third approved user posts: creator and assignee are both recipients.
+        author = get_user_model().objects.create_user(
+            email="comments.rollback@example.test",
+            name="Rollback Author",
+            password="test-password-123!",
+            is_active=True,
+            approval_status="approved",
+        )
+        self.make_task(self.other_doctor)
+        self.client.force_authenticate(user=author)
+        first_notification = []
+
+        def fail_second_event(**kwargs):
+            if first_notification:
+                raise RuntimeError("simulated notification failure")
+            notification = handle_event(**kwargs)
+            first_notification.append(notification.pk)
+            return notification
+
+        with patch("collaboration.views.handle_event", side_effect=fail_second_event) as event, \
+             patch("collaboration.services.notifications.get_channel_layer") as layer:
+            with self.captureOnCommitCallbacks(execute=True) as callbacks:
+                with self.assertRaisesRegex(RuntimeError, "simulated notification failure"):
+                    self.client.post(self.url, {"content": "Rollback note"}, format="json")
+            self.assertEqual(event.call_count, 2)
+            self.assertEqual(len(first_notification), 1)
+            self.assertEqual(len(callbacks), 0)
+            layer.assert_not_called()
+        self.assertEqual(Comment.objects.count(), 0)
+        self.assert_comment_notifications()

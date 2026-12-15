@@ -218,30 +218,60 @@
   font-size: clamp(24px, 3vw, 34px);
 }
 
-.my-tasks-records {
-  list-style: none;
+.cf-my-tasks .my-tasks-records {
   display: grid;
-  gap: 12px;
-  padding: 0;
+  gap: 14px;
   margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.my-tasks-records > li {
-  background: var(--cf-surface-low);
+.cf-my-tasks .my-tasks-records > li {
+  min-width: 0;
+  padding: clamp(14px, 2.5vw, 22px);
   border: 1px solid var(--cf-border);
-  border-radius: 12px;
-  padding: 14px;
+  border-radius: 14px;
+  background: var(--cf-surface-low);
   overflow-wrap: anywhere;
 }
 
-.my-task-actions {
+.cf-my-tasks .my-tasks-records > li > h2 {
+  font-size: clamp(17px, 2vw, 21px);
+  line-height: 1.3;
+}
+
+.cf-my-tasks .my-tasks-records > li > p {
+  margin-top: 6px;
+  color: var(--cf-muted);
+}
+
+.cf-my-tasks .my-tasks-records > li > p + p {
+  color: var(--cf-text);
+  font-weight: 700;
+}
+
+.cf-my-tasks .my-tasks-records > li > p + p + p {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--cf-border);
+  border-radius: 8px;
+  background: var(--cf-background);
+  font-weight: 400;
+  white-space: pre-wrap;
+}
+
+.cf-my-tasks .my-task-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
 
-.my-task-actions button {
-  margin-top: 8px;
+.cf-my-tasks .my-task-actions:not(:empty) {
+  margin-top: 14px;
+}
+
+.cf-my-tasks .my-tasks-records > li > .cases-add-task {
+  margin: 8px 8px 0 0;
 }
 
 .cf-my-tasks .my-tasks-main [role="alert"] {

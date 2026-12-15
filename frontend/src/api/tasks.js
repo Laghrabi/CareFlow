@@ -1,4 +1,4 @@
-import { getCsrfToken, getDepartmentMemberships } from "./auth";
+import { getCsrfToken, getDepartmentMemberships } from "./auth.js";
 
 function errorMessage(value, field = "") {
   if (typeof value === "string") return field ? `${field}: ${value}` : value;
@@ -123,6 +123,14 @@ export function createTask(body) {
   return saveTask("/api/tasks/", "POST", body);
 }
 
+export function updateTask(id, body) {
+  return saveTask(`/api/tasks/${id}/`, "PATCH", body, id);
+}
+
+export function reassignTask(id, body) {
+  return saveTask(`/api/tasks/${id}/reassign/`, "POST", body, id);
+}
+
 export function startTask(id) {
   return saveTask(`/api/tasks/${id}/start/`, "POST", undefined, id);
 }
@@ -133,4 +141,49 @@ export function completeTask(id) {
 
 export function cancelTask(id) {
   return saveTask(`/api/tasks/${id}/cancel/`, "POST", undefined, id);
+}
+
+function isBlocker(blocker) {
+  return Number.isInteger(blocker?.id) &&
+    Number.isInteger(blocker.task) &&
+    typeof blocker.reason === "string" &&
+    typeof blocker.description === "string" &&
+    ["open", "resolved"].includes(blocker.status) &&
+    Number.isInteger(blocker.reported_by) &&
+    typeof blocker.reported_at === "string" &&
+    (blocker.resolved_by === null || Number.isInteger(blocker.resolved_by)) &&
+    (blocker.resolved_at === null || typeof blocker.resolved_at === "string") &&
+    typeof blocker.can_resolve === "boolean";
+}
+
+export async function getTaskBlockers(taskId, { signal } = {}) {
+  const blockers = await workflowRequest(`/api/tasks/${taskId}/blockers/`, { signal });
+  if (!Array.isArray(blockers) || !blockers.every((blocker) => isBlocker(blocker) && blocker.task === taskId)) {
+    throw new Error("The server returned an invalid blocker list.");
+  }
+  return blockers;
+}
+
+export async function getBlocker(id, { signal } = {}) {
+  const blocker = await workflowRequest(`/api/blockers/${id}/`, { signal });
+  if (!isBlocker(blocker) || blocker.id !== id) {
+    throw new Error("The server returned invalid blocker details.");
+  }
+  return blocker;
+}
+
+export async function reportBlocker(taskId, body) {
+  const blocker = await workflowRequest(`/api/tasks/${taskId}/blockers/`, { method: "POST", body });
+  if (!isBlocker(blocker) || blocker.task !== taskId || blocker.status !== "open") {
+    throw new Error("Could not verify the reported blocker. Refresh before trying again.");
+  }
+  return blocker;
+}
+
+export async function resolveBlocker(id) {
+  const blocker = await workflowRequest(`/api/blockers/${id}/resolve/`, { method: "POST" });
+  if (!isBlocker(blocker) || blocker.id !== id || blocker.status !== "resolved") {
+    throw new Error("Could not verify the resolved blocker. Refresh before trying again.");
+  }
+  return blocker;
 }

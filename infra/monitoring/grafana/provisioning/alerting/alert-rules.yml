@@ -9,8 +9,7 @@ groups:
       - uid: cf-postgres-down
         title: PostgresDown
         condition: C
-        for: 10s
-        keep_firing_for: 0s
+        for: 20s
         noDataState: Alerting
         execErrState: Alerting
         labels:
@@ -26,7 +25,7 @@ groups:
             datasourceUid: prometheus
             model:
               editorMode: code
-              expr: pg_up
+              expr: max(pg_up * up{job="postgres"}) or vector(0)
               instant: true
               range: false
               refId: A
@@ -54,8 +53,7 @@ groups:
       - uid: cf-redis-down
         title: RedisDown
         condition: C
-        for: 10s
-        keep_firing_for: 0s
+        for: 20s
         noDataState: Alerting
         execErrState: Alerting
         labels:
@@ -71,7 +69,7 @@ groups:
             datasourceUid: prometheus
             model:
               editorMode: code
-              expr: redis_up
+              expr: max(redis_up * up{job="redis"}) or vector(0)
               instant: true
               range: false
               refId: A
@@ -99,8 +97,7 @@ groups:
       - uid: cf-nginx-down
         title: NginxDown
         condition: C
-        for: 10s
-        keep_firing_for: 0s
+        for: 20s
         noDataState: Alerting
         execErrState: Alerting
         labels:
@@ -116,7 +113,7 @@ groups:
             datasourceUid: prometheus
             model:
               editorMode: code
-              expr: nginx_up
+              expr: count((time() - container_last_seen{name="careflow_nginx"}) < 30) or vector(0)
               instant: true
               range: false
               refId: A
@@ -144,8 +141,7 @@ groups:
       - uid: cf-backend-down
         title: BackendDown
         condition: C
-        for: 10s
-        keep_firing_for: 0s
+        for: 20s
         noDataState: Alerting
         execErrState: Alerting
         labels:
@@ -189,8 +185,7 @@ groups:
       - uid: cf-vault-down
         title: VaultDown
         condition: C
-        for: 10s
-        keep_firing_for: 0s
+        for: 20s
         noDataState: Alerting
         execErrState: Alerting
         labels:
@@ -206,7 +201,7 @@ groups:
             datasourceUid: prometheus
             model:
               editorMode: code
-              expr: up{job="Vault"}
+              expr: count((time() - container_last_seen{name="careflow_vault"}) < 30) or vector(0)
               instant: true
               range: false
               refId: A
@@ -240,7 +235,6 @@ groups:
         title: HostCPUHigh
         condition: C
         for: 3m
-        keep_firing_for: 0s
         noDataState: OK
         execErrState: Alerting
         labels:
@@ -285,7 +279,6 @@ groups:
         title: HostMemoryHigh
         condition: C
         for: 3m
-        keep_firing_for: 0s
         noDataState: OK
         execErrState: Alerting
         labels:
@@ -330,7 +323,6 @@ groups:
         title: HostDiskHigh
         condition: C
         for: 5m
-        keep_firing_for: 0s
         noDataState: OK
         execErrState: Alerting
         labels:
@@ -346,7 +338,7 @@ groups:
             datasourceUid: prometheus
             model:
               editorMode: code
-              expr: 100 - (node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"} * 100)
+              expr: 100 - (node_filesystem_avail_bytes{mountpoint="/",fstype!~"tmpfs|overlay|rootfs"} / node_filesystem_size_bytes{mountpoint="/",fstype!~"tmpfs|overlay|rootfs"} * 100)
               instant: true
               range: false
               refId: A

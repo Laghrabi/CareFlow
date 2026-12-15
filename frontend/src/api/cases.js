@@ -1,4 +1,4 @@
-import { isTask, workflowRequest } from "./tasks";
+import { isTask, workflowRequest } from "./tasks.js";
 
 function isCase(record) {
   return Number.isInteger(record?.id) &&
@@ -38,6 +38,35 @@ export function createCase(body) {
   return caseDetail("/api/cases/", { method: "POST", body });
 }
 
+export function updateCase(id, body) {
+  return caseDetail(`/api/cases/${id}/`, { method: "PATCH", body }, id);
+}
+
 export function closeCase(id) {
   return caseDetail(`/api/cases/${id}/close/`, { method: "POST" }, id);
+}
+
+function isCaseComment(comment, caseId) {
+  return Number.isInteger(comment?.id) && comment.case === caseId &&
+    (comment.author === null || Number.isInteger(comment.author)) &&
+    typeof comment.content === "string" && Number.isFinite(Date.parse(comment.created_at));
+}
+
+export async function getCaseComments(id, { signal } = {}) {
+  const data = await workflowRequest(`/api/cases/${id}/comments/`, { signal });
+  if (!Array.isArray(data?.comments) || !data.comments.every((comment) => isCaseComment(comment, id))) {
+    throw new Error("The server returned an invalid comment list.");
+  }
+  return data.comments;
+}
+
+export async function createCaseComment(id, content) {
+  const comment = await workflowRequest(`/api/cases/${id}/comments/`, {
+    method: "POST",
+    body: { content },
+  });
+  if (!isCaseComment(comment, id)) {
+    throw new Error("Could not verify the saved comment. Check the comments before trying again.");
+  }
+  return comment;
 }

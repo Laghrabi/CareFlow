@@ -1,3 +1,12 @@
+.users-shell {
+    width: 100%;
+    min-width: 0;
+}
+
+.users-stats .cf-stat-card > p {
+    min-height: 3em;
+}
+
 /* Selects the element with the class "users-directory" */
 .users-directory {
     margin-top: 24px; /* Adds 24px of space outside the top of the container */
@@ -89,6 +98,8 @@
 
 /* Selects the container that holds the staff member's name and email */
 .users-staff-info {
+    min-width: 0;
+    overflow-wrap: anywhere;
     display: flex; /* Enables the Flexbox layout for the child elements */
     flex-direction: column; /* Places the name and email vertically, one below the other */
     gap: 4px; /* Adds 4px of space between the name and email */
@@ -430,3 +441,44 @@
     cursor: pointer;
 }
 
+
+@media (max-width: 550px) {
+    .users-directory {
+        padding: 12px;
+    }
+
+    .users-table th,
+    .users-table td {
+        padding: 10px 6px;
+    }
+
+    .users-staff {
+        gap: 6px;
+    }
+
+    .users-avatar {
+        width: 30px;
+        height: 30px;
+    }
+
+    .users-role,
+    .users-table th {
+        overflow-wrap: anywhere;
+    }
+}
+
+.users-edit-fields label {
+    display: grid;
+    gap: 6px;
+    margin-bottom: 16px;
+    font-weight: 700;
+}
+
+.users-edit-fields input {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid var(--cf-border);
+    border-radius: 10px;
+    background: var(--cf-surface);
+    color: var(--cf-text);
+}

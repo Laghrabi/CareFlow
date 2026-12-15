@@ -2,7 +2,6 @@ import {
     readResponse,
     authFetch,
     getCsrfToken,
-    writeAuth,
     postAuth
 } from "./auth";
 
@@ -83,21 +82,6 @@ export function createDepartment(name, description, administratorId) {
     });
 }
 
-export function updateDepartment(
-    departmentId,
-    name,
-    description
-) {
-    return writeAuth(
-        `/api/auth/departments/${departmentId}/`,
-        {
-            name,
-            description,
-        },
-        "PATCH"
-    );
-}
-
 export function addDepartmentMember(departmentId, userId) {
   return postAuth("/api/auth/memberships/", {
       user: userId,
@@ -133,33 +117,6 @@ export async function removeDepartmentMember(membershipId) {
     }
 
     return readResponse(response);
-  }
-
-export function activateDepartment(departmentId) {
-    return postAuth(
-        `/api/auth/departments/${departmentId}/activate/`,
-        {}
-    );
-}
-
-export function deactivateDepartment(departmentId) {
-    return postAuth(
-        `/api/auth/departments/${departmentId}/deactivate/`,
-        {}
-    );
-}
-
-export function updateDepartmentTaskAcceptance(
-    departmentId,
-    acceptsNewTasks
-  ) {
-    return writeAuth(
-        `/api/auth/departments/${departmentId}/task-acceptance/`,
-        {
-            accepts_new_tasks: acceptsNewTasks,
-        },
-        "PATCH"
-    );
   }
 
 export function transferDepartmentAdministrator(

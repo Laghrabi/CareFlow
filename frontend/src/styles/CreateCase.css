@@ -302,3 +302,121 @@
 .cf-create-case .create-layout [role="alert"] {
   color: var(--cf-error);
 }
+
+/* Shared workflow forms in expanded cases and assigned task cards. */
+:is(.cf-cases .cases-detail, .cf-my-tasks .my-tasks-records) .cases-add-task {
+  min-width: 0;
+}
+
+:is(.cf-cases .cases-detail, .cf-my-tasks .my-tasks-records) div.cases-add-task {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: top;
+}
+
+:is(.cf-cases .cases-detail, .cf-my-tasks .my-tasks-records) div.cases-add-task:has(> form) {
+  display: block;
+}
+
+:is(.cf-cases .cases-detail, .cf-my-tasks .my-tasks-records) .cases-add-task > form {
+  margin-top: 10px;
+  padding: clamp(12px, 2vw, 18px);
+  border: 1px solid var(--cf-border);
+  border-radius: 10px;
+  background: var(--cf-background);
+}
+
+:is(.cf-cases .cases-detail, .cf-my-tasks .my-tasks-records) .create-fields {
+  gap: 12px;
+}
+
+:is(.cf-cases .cases-detail, .cf-my-tasks .my-tasks-records) .create-field {
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+:is(.cf-cases .cases-detail, .cf-my-tasks .my-tasks-records) .create-field :is(input, select, textarea) {
+  font: inherit;
+  font-weight: 400;
+}
+
+:is(.cf-cases .cases-detail, .cf-my-tasks .my-tasks-records) .cf-small-button,
+.cf-cases .cases-detail summary {
+  --action-bg: var(--cf-primary);
+  --action-text: #fff;
+  --action-border: transparent;
+
+  min-height: 36px;
+  padding: 7px 12px;
+  border: 1px solid var(--action-border);
+  border-radius: 8px;
+  background: var(--action-bg);
+  color: var(--action-text);
+  font-size: 12px;
+  font-weight: 800;
+  white-space: normal;
+}
+
+.cf-cases .cases-detail summary {
+  display: list-item;
+  width: fit-content;
+  cursor: pointer;
+}
+
+:is(.cf-cases .cases-detail, .cf-my-tasks .my-tasks-records) .cf-small-button[aria-label^="Edit "] {
+  --action-bg: var(--cf-background);
+  --action-text: var(--cf-primary);
+  --action-border: var(--cf-primary);
+}
+
+:is(.cf-cases .cases-detail, .cf-my-tasks .my-tasks-records) .cf-small-button[aria-label^="Reassign Task:"] {
+  --action-bg: var(--cf-primary-fixed);
+  --action-text: #31523b;
+}
+
+.cf-cases .cases-detail .cf-small-button[aria-label^="Cancel task:"] {
+  --action-bg: var(--cf-error-container);
+  --action-text: #8d2523;
+}
+
+.cf-my-tasks .my-tasks-records .cf-small-button[aria-label^="Start task:"] {
+  --action-bg: #dceaf6;
+  --action-text: #234f73;
+}
+
+:is(.cf-cases .cases-detail, .cf-my-tasks .my-tasks-records) .cf-small-button:enabled:hover,
+.cf-cases .cases-detail summary:hover {
+  background: color-mix(in srgb, var(--action-bg), #1c2421 10%);
+  color: var(--action-text);
+}
+
+:is(.cf-cases .cases-detail, .cf-my-tasks .my-tasks-records) .cf-small-button:disabled {
+  border-color: var(--cf-border);
+  background: #e9e8e5;
+  color: #626761;
+  opacity: 1;
+}
+
+:is(.cf-cases .cases-detail, .cf-my-tasks .my-tasks-records) .cf-small-button:focus-visible,
+.cf-cases .cases-detail summary:focus-visible {
+  outline: 2px solid var(--cf-primary);
+  outline-offset: 3px;
+}
+
+/* The task-row details element contains the blocker list on both pages. */
+:is(.cf-cases .cases-task-list, .cf-my-tasks .my-tasks-records) > li > details.cases-add-task {
+  margin: 0;
+}
+
+.cf-cases .cases-task-list > li > .cf-small-button + details.cases-add-task,
+.cf-my-tasks .my-tasks-records > li > .my-task-actions:not(:empty) + details.cases-add-task,
+:is(.cf-cases .cases-task-list, .cf-my-tasks .my-tasks-records) > li > details.cases-add-task + div.cases-add-task {
+  margin-top: 12px;
+}
+
+:is(.cf-cases .cases-task-list, .cf-my-tasks .my-tasks-records) > li > details.cases-add-task > * + *,
+:is(.cf-cases .cases-task-list, .cf-my-tasks .my-tasks-records) > li > details.cases-add-task > details > * + *,
+:is(.cf-cases .cases-task-list, .cf-my-tasks .my-tasks-records) > li > details.cases-add-task [role="alert"] + .cf-small-button {
+  margin-top: 10px;
+}

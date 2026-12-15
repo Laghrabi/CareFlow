@@ -1,256 +1,148 @@
 .cf-analytics {
-    /* Use all available width */
     width: 100%;
 }
 
 .analytics-filters {
-    /* Activate Flexbox */
     display: flex;
-
-    /* Put filters next to each other */
     flex-direction: row;
-
-    /* Space between filters */
     gap: 24px;
-
-    /* Space above and below the filters */
     margin: 24px 0;
-
-    /* Move filters to a new line if there is no space */
     flex-wrap: wrap;
 }
 
 .analytics-filter {
-    /* Activate Flexbox */
     display: flex;
-
-    /* Put the label above the input */
     flex-direction: column;
-
-    /* Space between label and input */
     gap: 8px;
 }
 
 .analytics-filter label {
-    /* Text size */
     font-size: 14px;
-
-    /* Make the text slightly bold */
     font-weight: 600;
-
-    /* Text color */
     color: #6f6658;
 }
 
 .analytics-filter input,
-.analytics-filter select  {
-    /* Input width */
+.analytics-filter select {
     width: 200px;
-
-    /* Space inside the input */
     padding: 12px 16px;
-
-    /* Thin border around the input */
     border: 1px solid #dcd8cf;
-
-    /* Round the corners */
     border-radius: 10px;
-
-    /* Background color */
     background-color: #f2efe8;
-
-    /* Text color */
     color: #292e2b;
-
-    /* Text size */
     font-size: 14px;
-
-    /* Use the same font as the parent */
     font-family: inherit;
-
-    /* Include padding and border in the width */
     box-sizing: border-box;
-
-    /* Show a hand cursor */
     cursor: pointer;
-
-    /* Smooth color changes */
     transition: 0.2s;
 }
 
-/* When the mouse is over the input */
 .analytics-filter input:hover,
 .analytics-filter select:hover {
-    /* Change the border to green */
     border-color: #4c8060;
 }
 
-/* When the user selects the input */
 .analytics-filter input:focus,
 .analytics-filter select:focus {
-    /* Change the border to green */
     border-color: #4c8060;
-
-    /* Add a soft green outline */
     outline: 2px solid #d5e6d8;
 }
 
 .cf-analytics .analytics-error {
-    /* Dark red text */
     color: #b42318;
-
-    /* Light red background */
     background-color: #fce8e8;
-
-    /* Add a red border on the left */
     border-left: 4px solid #b42318;
-
-    /* Space inside the message */
     padding: 12px 16px;
-
-    /* Round the corners */
     border-radius: 8px;
-
-    /* Space below the message */
     margin: 0 0 24px;
-
-    /* Use only the space needed by the text */
     width: fit-content;
-
-    /* Text size */
     font-size: 14px;
-
-    /* Make the text slightly bold */
     font-weight: 500;
 }
 
-
 .analytics-reset {
-    /* Align the button with the inputs */
     align-self: flex-end;
-
-    /* Space inside the button */
     padding: 12px 20px;
-
-    /* Green background */
     background-color: #4c8060;
-
-    /* White text */
     color: white;
-
-    /* Remove the default border */
     border: none;
-
-    /* Round the corners */
     border-radius: 10px;
-
-    /* Text size */
     font-size: 14px;
-
-    /* Show a hand cursor */
     cursor: pointer;
-
-    /* Smooth style changes */
     transition: 0.2s;
 }
 
 .analytics-reset:hover {
-    /* Darker green when the mouse is over the button */
     background-color: #396449;
 }
 
 .analytics-charts {
-    /* Activate CSS Grid */
     display: grid;
-
-    /* Create two equal columns */
     grid-template-columns: repeat(2, minmax(0, 1fr));
-
-    /* Space between charts */
     gap: 24px;
-
-    /* Space above the charts */
     margin-top: 24px;
 }
 
 .analytics-chart {
-    /* Card background */
     background-color: #f2efe8;
-
-    /* Space inside the card */
     padding: 24px;
-
-    /* Round the corners */
     border-radius: 20px;
 }
 
 .analytics-donut {
-    /* Circle width */
     width: 200px;
-
-    /* Circle height */
     height: 200px;
-
-    /* Make a circle */
     border-radius: 50%;
-
-    /* Activate Flexbox */
     display: flex;
-
-    /* Center horizontally */
     justify-content: center;
-
-    /* Center vertically */
     align-items: center;
-
-    /* Center the circle inside the card */
     margin: 24px auto;
 }
 
 .analytics-donut-center {
-    /* Inner circle width */
     width: 150px;
-
-    /* Inner circle height */
     height: 150px;
-
-    /* Same background as the card */
     background-color: #f2efe8;
-
-    /* Make a circle */
     border-radius: 50%;
-
-    /* Activate Flexbox */
     display: flex;
-
-    /* Put text above each other */
     flex-direction: column;
-
-    /* Center vertically */
     justify-content: center;
-
-    /* Center horizontally */
     align-items: center;
 }
 
 .analytics-chart-legend {
-    /* Activate Flexbox */
     display: flex;
-
-    /* Center the text */
     justify-content: center;
-
-    /* Space between values */
     gap: 24px;
-
-    /* Text size */
     font-size: 14px;
 }
 
-/* For small screens */
+.analytics-chart-legend button {
+    padding: 8px 14px;
+    border: 1px solid #dcd8cf;
+    border-radius: 8px;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+}
+
+.analytics-chart-legend button.selected {
+    background: #4c8060;
+    color: white;
+    border-color: #4c8060;
+}
+
+.analytics-chart-legend button:hover {
+    border-color: #4c8060;
+}
+
+.analytics-chart-legend button:focus-visible {
+    outline: 2px solid #4c8060;
+    outline-offset: 3px;
+}
+
 @media (max-width: 768px) {
     .analytics-charts {
-        /* Show one chart per row */
         grid-template-columns: 1fr;
     }
 }

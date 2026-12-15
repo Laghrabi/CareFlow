@@ -20,10 +20,6 @@ dist/
 build/
 .npm
 
-# Docker / Volumes
-postgres_data/
-redis_data/
-
 # OS / IDE
 .DS_Store
 .idea/
@@ -31,3 +27,6 @@ redis_data/
 
 # DevOps Resources
 DevOps_Resources/
+
+# Subject PDF
+ft_trans_subject.pdf

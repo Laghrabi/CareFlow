@@ -8,10 +8,7 @@ from rest_framework.test import APIClient
 from accounts.models import User
 
 from .models import Department, Role
-from .serializers import (
-    DepartmentCreateSerializer,
-    DepartmentSerializer,
-)
+from .serializers import DepartmentCreateSerializer
 
 
 class DepartmentIntegrityErrorTests(TestCase):
@@ -32,10 +29,6 @@ class DepartmentIntegrityErrorTests(TestCase):
 
         cls.department = Department.objects.create(
             name="Emergency"
-        )
-
-        cls.other_department = Department.objects.create(
-            name="Radiology"
         )
 
     def setUp(self):
@@ -80,42 +73,6 @@ class DepartmentIntegrityErrorTests(TestCase):
                 name__iexact="emergency"
             ).count(),
             1,
-        )
-
-    def test_update_name_constraint_violation(self):
-        original_save = DepartmentSerializer.save
-
-        def conflicting_save(serializer, *args, **kwargs):
-            serializer.validated_data["name"] = "emergency"
-
-            return original_save(
-                serializer,
-                *args,
-                **kwargs
-            )
-
-        with patch.object(
-            DepartmentSerializer,
-            "save",
-            autospec=True,
-            side_effect=conflicting_save,
-        ):
-            response = self.client.patch(
-                f"/api/auth/departments/{self.other_department.id}/",
-                {
-                    "name": "Cardiology",
-                },
-                format="json",
-            )
-
-        self.assertEqual(response.status_code, 400)
-        self.assertIn("name", response.data)
-
-        self.other_department.refresh_from_db()
-
-        self.assertEqual(
-            self.other_department.name,
-            "Radiology",
         )
 
     def test_create_exact_name_constraint_violation(self):

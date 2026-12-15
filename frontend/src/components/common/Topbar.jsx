@@ -35,24 +35,6 @@ export default function Topbar({ children, onProfileLoaded }) {
 
   return (
     <header className="cf-topbar">
-
-      {/* TODO: Enable search after integrating real task data. */}
-      <div className="cf-search">
-        <span
-          className="material-symbols-outlined"
-          aria-hidden="true"
-        >
-          search
-        </span>
-
-        <input
-          type="search"
-          placeholder="Search unavailable"
-          aria-label="Search unavailable until task data is connected"
-          disabled
-        />
-      </div>
-
       <div className="cf-topbar-right">
 
         {children}

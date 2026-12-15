@@ -7,9 +7,6 @@ from .views import (
     DepartmentMembershipDetailView,
     RoleListCreateView,
     TransferDepartmentAdministratorView,
-    DeactivateDepartmentView,
-    ActivateDepartmentView,
-    UpdateDepartmentTaskAcceptanceView,
 )
 
 urlpatterns = [
@@ -47,23 +44,5 @@ urlpatterns = [
         "departments/<int:department_id>/transfer-administrator/",
         TransferDepartmentAdministratorView.as_view(),
         name="transfer-department-administrator"
-    ),
-
-    path(
-        "departments/<int:department_id>/deactivate/",
-        DeactivateDepartmentView.as_view(),
-        name="department-deactivate"
-    ),
-
-    path(
-        "departments/<int:department_id>/activate/",
-        ActivateDepartmentView.as_view(),
-        name="department-activate"
-    ),
-
-    path(
-        "departments/<int:department_id>/task-acceptance/",
-        UpdateDepartmentTaskAcceptanceView.as_view(),
-        name="department-task-acceptance"
     ),
 ]

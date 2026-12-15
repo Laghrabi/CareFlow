@@ -1,0 +1,111 @@
+/* Transfer notice and actions */
+
+.department-transfer-information {
+    display: flex;
+    align-items: flex-start;
+    gap: 20px;
+
+    padding: 20px;
+
+    background-color: #e8f0fc;
+
+    border: 1px solid #d5e4f8;
+    border-radius: 14px;
+}
+
+.department-transfer-information-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    width: 28px;
+    height: 28px;
+
+    background-color: #4685e4;
+    color: #ffffff;
+
+    border-radius: 50%;
+
+    font-size: 16px;
+    font-weight: 600;
+
+    flex-shrink: 0;
+}
+
+.department-transfer-information h4 {
+    margin: 0 0 8px;
+
+    color: #264c80;
+
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.department-transfer-information p {
+    margin: 0;
+
+    color: #65738a;
+
+    font-size: 13px;
+    line-height: 1.7;
+}
+
+/* Footer */
+
+.department-transfer-footer {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 14px;
+
+    padding-top: 18px;
+
+    border-top: 1px solid #e5e0d8;
+}
+
+.department-transfer-cancel,
+.department-transfer-submit {
+    padding: 15px 32px;
+
+    border: none;
+    border-radius: 16px;
+
+    font-family: inherit;
+    font-size: 15px;
+    font-weight: 600;
+
+    cursor: pointer;
+
+    transition: background-color 0.2s ease;
+}
+
+.department-transfer-cancel {
+    background-color: #efede8;
+    color: var(--cf-text, #2e3230);
+}
+
+.department-transfer-cancel:hover:not(:disabled) {
+    background-color: #e5e2dc;
+}
+
+.department-transfer-submit {
+    background-color: #346c4b;
+    color: #ffffff;
+}
+
+.department-transfer-submit:hover:not(:disabled) {
+    background-color: #2b593e;
+}
+
+.department-transfer-submit:disabled,
+.department-transfer-cancel:disabled {
+    cursor: not-allowed;
+}
+
+/* Responsive layout */
+
+@media (max-width: 600px) {
+    .department-transfer-footer button {
+        padding: 12px 20px;
+    }
+}

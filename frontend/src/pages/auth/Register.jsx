@@ -85,7 +85,6 @@ function RegisterRightPanel() {
     loadRoles();
   }, []);
 
-  // Waiting 4 backend to provide the departments list
   useEffect(() => {
     async function loadDepartments() {
       try {
@@ -172,7 +171,6 @@ function RegisterRightPanel() {
         data.message ||
         "Registration successful. Awaiting administrator approval."
       );
-
       form.reset();
       setPassword("");
     } catch (err) {

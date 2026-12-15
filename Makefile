@@ -1,5 +1,4 @@
 COMPOSE		= docker compose
-ENV_FILE	= .env
 
 GREEN		= \033[0;32m
 RED			= \033[0;31m
@@ -7,6 +6,7 @@ YELLOW		= \033[0;33m
 CYAN		= \033[0;36m
 RESET		= \033[0m
 
+ENV_CHECK	= ./infra/scripts/check-env.sh
 SSL			= ./infra/scripts/generate-ssl.sh
 
 up: env-check ssl
@@ -27,10 +27,8 @@ logs:
 	$(COMPOSE) logs -f
 
 env-check:
-	@if [ ! -f $(ENV_FILE) ]; then \
-		echo "$(YELLOW)No $(ENV_FILE) found. Creating from .env.example...$(RESET)"; \
-		cp .env.example $(ENV_FILE); \
-	fi
+	@chmod +x $(ENV_CHECK)
+	@$(ENV_CHECK)
 
 ssl:
 	@chmod +x $(SSL)
@@ -42,14 +40,15 @@ restart:
 status:
 	$(COMPOSE) ps
 
-clean: down
-	@echo "$(RED)Removing volumes...$(RESET)"
+clean:
+	@echo "$(RED)Removing containers and volumes...$(RESET)"
 	$(COMPOSE) down -v --remove-orphans
 	@echo "$(RED)Clean complete.$(RESET)"
 
-fclean: clean
-	@echo "$(RED)Removing all Docker artifacts...$(RESET)"
-	$(COMPOSE) down -v --rmi local --remove-orphans
+fclean:
+	@echo "$(RED)Removing all CareFlow Docker artifacts and generated SSL certs...$(RESET)"
+	$(COMPOSE) down -v --remove-orphans
+	rm -f infra/nginx/ssl/careflow.crt infra/nginx/ssl/careflow.key
 	@echo "$(RED)Full clean complete.$(RESET)"
 
 re: fclean up

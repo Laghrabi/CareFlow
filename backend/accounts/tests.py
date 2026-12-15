@@ -3,23 +3,17 @@ from django.contrib.auth import get_user_model
 from rest_framework import status
 from django.test import TestCase, Client, override_settings
 import json
-from types import SimpleNamespace
 from django.contrib.auth.models import AnonymousUser
-from .serializers import UserProfileSerializer
 from django.urls import reverse
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
 from django.db.models.deletion import ProtectedError
 from organizations.models import (
     Department,
     Role,
     DepartmentMembership,
-    RolePermission,
 )
 from unittest.mock import patch
 from .permissions import can_manage_department
-from django.contrib.auth import get_user_model
-from django.contrib.auth.models import AnonymousUser
-from django.test import TestCase
 from .permissions import (
     can_participate_in_tasks,
     can_receive_new_tasks,
@@ -1214,6 +1208,19 @@ class ApproveRegistrationTests(TestCase):
         self.assertFalse(self.pending_user.is_staff)
         self.assertFalse(self.pending_user.is_superuser)
 
+    def test_repeated_approval_preserves_single_membership(self):
+        self.client.force_login(self.admin)
+
+        first_response = self.approve(self.pending_user.id)
+        second_response = self.approve(self.pending_user.id)
+
+        self.assertEqual(first_response.status_code, 200)
+        self.assertEqual(second_response.status_code, 409)
+        self.assertEqual(
+            DepartmentMembership.objects.filter(user=self.pending_user).count(),
+            1,
+        )
+
     # =====================================================
     # 2. Approval creates the correct membership
     # =====================================================
@@ -2133,44 +2140,16 @@ class RejectRegistrationTests(TestCase):
             self.pending_user.id
         )
 
-        self.pending_user.refresh_from_db()
+        self.assertFalse(get_user_model().objects.filter(pk=self.pending_user.pk).exists())
 
-        self.assertEqual(
-            self.pending_user.approval_status,
-            "rejected"
-        )
-
-        self.assertFalse(self.pending_user.is_active)
-
-    # =====================================================
-    # 2. Rejection preserves requested department and role
-    # =====================================================
-
-    def test_rejection_preserves_requested_department_and_role(self):
+    def test_rejection_preserves_department_and_role_records(self):
         self.client.force_login(self.admin)
 
         response = self.reject(self.pending_user.id)
 
         self.assertEqual(response.status_code, 200)
-
-        self.pending_user.refresh_from_db()
-
-        self.assertEqual(
-            self.pending_user.requested_department,
-            self.emergency
-        )
-
-        self.assertEqual(
-            self.pending_user.requested_role,
-            self.nurse_role
-        )
-
-        self.assertEqual(
-            self.pending_user.approval_status,
-            "rejected"
-        )
-
-        self.assertFalse(self.pending_user.is_active)
+        self.assertTrue(Department.objects.filter(pk=self.emergency.pk).exists())
+        self.assertTrue(Role.objects.filter(pk=self.nurse_role.pk).exists())
 
     # =====================================================
     # 3. Rejection does not create a membership
@@ -2195,15 +2174,6 @@ class RejectRegistrationTests(TestCase):
             ).exists()
         )
 
-        self.pending_user.refresh_from_db()
-
-        self.assertEqual(
-            self.pending_user.approval_status,
-            "rejected"
-        )
-
-        self.assertFalse(self.pending_user.is_active)
-
     # =====================================================
     # 4. Older registrations can still be rejected
     # =====================================================
@@ -2226,14 +2196,7 @@ class RejectRegistrationTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
 
-        old_user.refresh_from_db()
-
-        self.assertEqual(
-            old_user.approval_status,
-            "rejected"
-        )
-
-        self.assertFalse(old_user.is_active)
+        self.assertFalse(User.objects.filter(pk=old_user.pk).exists())
 
         self.assertFalse(
             DepartmentMembership.objects.filter(
@@ -2264,11 +2227,11 @@ class RejectRegistrationTests(TestCase):
             HTTP_X_CSRFTOKEN=self.get_csrf_token()
         )
 
-        self.assertEqual(login_response.status_code, 403)
+        self.assertEqual(login_response.status_code, 401)
 
         self.assertEqual(
             login_response.json()["error"],
-            "Your registration request was rejected."
+            "Invalid email or password."
         )
 
     # =====================================================
@@ -2417,16 +2380,9 @@ class RejectRegistrationTests(TestCase):
         second_response = self.reject(self.pending_user.id)
 
         self.assertEqual(first_response.status_code, 200)
-        self.assertEqual(second_response.status_code, 409)
+        self.assertEqual(second_response.status_code, 404)
 
-        self.pending_user.refresh_from_db()
-
-        self.assertEqual(
-            self.pending_user.approval_status,
-            "rejected"
-        )
-
-        self.assertFalse(self.pending_user.is_active)
+        self.assertFalse(get_user_model().objects.filter(pk=self.pending_user.pk).exists())
 
         self.assertFalse(
             DepartmentMembership.objects.filter(
@@ -2673,16 +2629,7 @@ class DepartmentScopedRejectionTests(TestCase):
             status.HTTP_200_OK
         )
 
-        self.emergency_applicant.refresh_from_db()
-
-        self.assertEqual(
-            self.emergency_applicant.approval_status,
-            "rejected"
-        )
-
-        self.assertFalse(
-            self.emergency_applicant.is_active
-        )
+        self.assertFalse(get_user_model().objects.filter(pk=self.emergency_applicant.pk).exists())
 
     # =====================================================
     # 2. Administrator cannot reject another department
@@ -2724,12 +2671,7 @@ class DepartmentScopedRejectionTests(TestCase):
             status.HTTP_200_OK
         )
 
-        self.cardiology_applicant.refresh_from_db()
-
-        self.assertEqual(
-            self.cardiology_applicant.approval_status,
-            "rejected"
-        )
+        self.assertFalse(get_user_model().objects.filter(pk=self.cardiology_applicant.pk).exists())
 
     # =====================================================
     # 4. Superuser can reject any department
@@ -2746,12 +2688,7 @@ class DepartmentScopedRejectionTests(TestCase):
             status.HTTP_200_OK
         )
 
-        self.cardiology_applicant.refresh_from_db()
-
-        self.assertEqual(
-            self.cardiology_applicant.approval_status,
-            "rejected"
-        )
+        self.assertFalse(get_user_model().objects.filter(pk=self.cardiology_applicant.pk).exists())
 
     # =====================================================
     # 5. Regular nurse cannot reject registrations
@@ -3101,31 +3038,11 @@ class UserProfileTests(APITestCase):
             email="owner@example.com",
             name="Profile Owner",
             password="StrongTestPassword123!",
-            phone_number="+212612345678",
-            show_phone_number=False,
-            approval_status="approved",
-            is_active=True,
-        )
-
-        self.viewer = User.objects.create_user(
-            email="viewer@example.com",
-            name="Other Staff",
-            password="StrongTestPassword123!",
             approval_status="approved",
             is_active=True,
         )
 
         self.url = "/api/auth/me/"
-
-    def serialize_profile(self, viewer):
-        request = SimpleNamespace(user=viewer)
-
-        serializer = UserProfileSerializer(
-            self.owner,
-            context={"request": request},
-        )
-
-        return serializer.data
 
     def test_approved_user_can_get_own_profile(self):
         self.client.force_authenticate(user=self.owner)
@@ -3136,21 +3053,11 @@ class UserProfileTests(APITestCase):
         self.assertEqual(response.data["id"], self.owner.id)
         self.assertEqual(response.data["name"], self.owner.name)
         self.assertEqual(response.data["email"], self.owner.email)
-        self.assertEqual(response.data["status"], "offline")
+        self.assertNotIn("status", response.data)
         self.assertIn("avatar", response.data)
         self.assertIn("date_joined", response.data)
-
-    def test_owner_can_see_private_phone_number(self):
-        self.client.force_authenticate(user=self.owner)
-
-        response = self.client.get(self.url)
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(
-            response.data["phone_number"],
-            "+212612345678",
-        )
-        self.assertFalse(response.data["show_phone_number"])
+        self.assertNotIn("phone_number", response.data)
+        self.assertNotIn("show_phone_number", response.data)
 
     def test_unauthenticated_user_cannot_get_profile(self):
         response = self.client.get(self.url)
@@ -3187,54 +3094,6 @@ class UserProfileTests(APITestCase):
 
         self.assertEqual(response.status_code, 403)
 
-    def test_other_staff_cannot_see_private_phone(self):
-        data = self.serialize_profile(self.viewer)
-
-        self.assertNotIn("phone_number", data)
-        self.assertNotIn("show_phone_number", data)
-        self.assertEqual(data["name"], self.owner.name)
-
-    def test_other_staff_can_see_public_phone(self):
-        self.owner.show_phone_number = True
-        self.owner.save(update_fields=["show_phone_number"])
-
-        data = self.serialize_profile(self.viewer)
-
-        self.assertEqual(
-            data["phone_number"],
-            "+212612345678",
-        )
-        self.assertNotIn("show_phone_number", data)
-
-    def test_pending_viewer_cannot_see_public_phone(self):
-        self.owner.show_phone_number = True
-        self.owner.save(update_fields=["show_phone_number"])
-
-        self.viewer.approval_status = "pending"
-        self.viewer.save(update_fields=["approval_status"])
-
-        data = self.serialize_profile(self.viewer)
-
-        self.assertNotIn("phone_number", data)
-        self.assertNotIn("show_phone_number", data)
-
-    def test_anonymous_viewer_cannot_see_public_phone(self):
-        self.owner.show_phone_number = True
-        self.owner.save(update_fields=["show_phone_number"])
-
-        data = self.serialize_profile(AnonymousUser())
-
-        self.assertNotIn("phone_number", data)
-        self.assertNotIn("show_phone_number", data)
-
-    def test_missing_request_hides_private_information(self):
-        serializer = UserProfileSerializer(self.owner)
-
-        data = serializer.data
-
-        self.assertNotIn("phone_number", data)
-        self.assertNotIn("show_phone_number", data)
-
 
 class UpdateProfileTests(APITestCase):
 
@@ -3246,8 +3105,6 @@ class UpdateProfileTests(APITestCase):
             name="Original Name",
             password="StrongTestPassword123!",
             avatar="https://example.com/old.png",
-            phone_number="+212612345678",
-            show_phone_number=False,
             approval_status="approved",
             is_active=True,
         )
@@ -3277,19 +3134,20 @@ class UpdateProfileTests(APITestCase):
             self.user.avatar,
             "https://example.com/new.png",
         )
-        self.assertEqual(
-            self.user.phone_number,
-            "+212698765432",
-        )
-        self.assertTrue(self.user.show_phone_number)
+        self.assertEqual(response.data["name"], "Updated Name")
+        self.assertEqual(response.data["avatar"], "https://example.com/new.png")
+        self.assertNotIn("phone_number", response.data)
+        self.assertNotIn("show_phone_number", response.data)
 
-        self.assertEqual(
-            response.data["name"],
-            "Updated Name",
-        )
-        self.assertTrue(
-            response.data["show_phone_number"]
-        )
+        with connection.cursor() as cursor:
+            columns = {
+                column.name
+                for column in connection.introspection.get_table_description(
+                    cursor, self.user._meta.db_table
+                )
+            }
+        self.assertNotIn("phone_number", columns)
+        self.assertNotIn("show_phone_number", columns)
 
     def test_partial_update_preserves_other_fields(self):
         self.client.force_authenticate(user=self.user)
@@ -3306,54 +3164,9 @@ class UpdateProfileTests(APITestCase):
 
         self.assertEqual(self.user.name, "New Name")
         self.assertEqual(
-            self.user.phone_number,
-            "+212612345678",
-        )
-        self.assertFalse(self.user.show_phone_number)
-        self.assertEqual(
             self.user.avatar,
             "https://example.com/old.png",
         )
-
-    def test_user_can_remove_optional_phone_number(self):
-        self.client.force_authenticate(user=self.user)
-
-        response = self.client.patch(
-            self.url,
-            {"phone_number": ""},
-            format="json",
-        )
-
-        self.assertEqual(response.status_code, 200)
-
-        self.user.refresh_from_db()
-
-        self.assertEqual(self.user.phone_number, "")
-
-    def test_user_can_change_phone_visibility(self):
-        self.client.force_authenticate(user=self.user)
-
-        response = self.client.patch(
-            self.url,
-            {"show_phone_number": True},
-            format="json",
-        )
-
-        self.assertEqual(response.status_code, 200)
-
-        self.user.refresh_from_db()
-        self.assertTrue(self.user.show_phone_number)
-
-        response = self.client.patch(
-            self.url,
-            {"show_phone_number": False},
-            format="json",
-        )
-
-        self.assertEqual(response.status_code, 200)
-
-        self.user.refresh_from_db()
-        self.assertFalse(self.user.show_phone_number)
 
     def test_empty_name_is_rejected(self):
         self.client.force_authenticate(user=self.user)
@@ -3369,39 +3182,6 @@ class UpdateProfileTests(APITestCase):
 
         self.user.refresh_from_db()
         self.assertEqual(self.user.name, "Original Name")
-
-    def test_phone_number_exceeding_max_length_is_rejected(self):
-        self.client.force_authenticate(user=self.user)
-
-        response = self.client.patch(
-            self.url,
-            {"phone_number": "1" * 21},
-            format="json",
-        )
-
-        self.assertEqual(response.status_code, 400)
-        self.assertIn("phone_number", response.data)
-
-        self.user.refresh_from_db()
-        self.assertEqual(
-            self.user.phone_number,
-            "+212612345678",
-        )
-
-    def test_invalid_phone_visibility_is_rejected(self):
-        self.client.force_authenticate(user=self.user)
-
-        response = self.client.patch(
-            self.url,
-            {"show_phone_number": "invalid-value"},
-            format="json",
-        )
-
-        self.assertEqual(response.status_code, 400)
-        self.assertIn("show_phone_number", response.data)
-
-        self.user.refresh_from_db()
-        self.assertFalse(self.user.show_phone_number)
 
     def test_user_cannot_modify_protected_fields(self):
         self.client.force_authenticate(user=self.user)
@@ -3426,7 +3206,7 @@ class UpdateProfileTests(APITestCase):
         self.assertTrue(self.user.is_active)
         self.assertFalse(self.user.is_staff)
         self.assertFalse(self.user.is_superuser)
-        self.assertEqual(self.user.status, "offline")
+        self.assertNotIn("status", response.data)
 
     def test_user_can_only_update_own_profile(self):
         User = get_user_model()
@@ -3655,8 +3435,6 @@ class StaffProfileTests(APITestCase):
             email="target@example.com",
             name="Target Staff",
             password="StrongTestPassword123!",
-            phone_number="+212612345678",
-            show_phone_number=False,
             approval_status="approved",
             is_active=True,
         )
@@ -3676,50 +3454,10 @@ class StaffProfileTests(APITestCase):
         self.assertEqual(response.data["name"], self.target.name)
         self.assertEqual(response.data["email"], self.target.email)
         self.assertIn("avatar", response.data)
-        self.assertIn("status", response.data)
+        self.assertNotIn("status", response.data)
         self.assertIn("date_joined", response.data)
-
-    def test_private_phone_is_hidden_from_other_staff(self):
-        self.client.force_authenticate(user=self.viewer)
-
-        response = self.client.get(self.url)
-
-        self.assertEqual(response.status_code, 200)
         self.assertNotIn("phone_number", response.data)
-
-    def test_public_phone_is_visible_to_approved_staff(self):
-        self.target.show_phone_number = True
-        self.target.save(update_fields=["show_phone_number"])
-
-        self.client.force_authenticate(user=self.viewer)
-
-        response = self.client.get(self.url)
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(
-            response.data["phone_number"],
-            "+212612345678",
-        )
-
-    def test_phone_visibility_setting_is_hidden_from_other_staff(self):
-        self.client.force_authenticate(user=self.viewer)
-
-        response = self.client.get(self.url)
-
-        self.assertEqual(response.status_code, 200)
         self.assertNotIn("show_phone_number", response.data)
-
-    def test_owner_can_view_own_private_phone(self):
-        self.client.force_authenticate(user=self.target)
-
-        response = self.client.get(self.url)
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(
-            response.data["phone_number"],
-            "+212612345678",
-        )
-        self.assertFalse(response.data["show_phone_number"])
 
     def test_nonexistent_staff_returns_404(self):
         self.client.force_authenticate(user=self.viewer)
@@ -3816,8 +3554,6 @@ class StaffListTests(APITestCase):
             email="staff@example.com",
             name="Approved Staff",
             password="StrongTestPassword123!",
-            phone_number="+212612345678",
-            show_phone_number=True,
             approval_status="approved",
             is_active=True,
         )
@@ -3906,7 +3642,7 @@ class StaffListTests(APITestCase):
         self.assertIsNotNone(staff)
         self.assertEqual(
             set(staff.keys()),
-            {"id", "name", "email", "avatar", "status"},
+            {"id", "name", "email", "avatar"},
         )
 
         self.assertEqual(
@@ -4063,10 +3799,11 @@ class StaffListTests(APITestCase):
                 "name",
                 "email",
                 "avatar",
-                "status",
                 "is_active",
                 "profession",
                 "is_department_admin",
+                "can_edit",
+                "can_request_delete",
                 "can_activate",
                 "can_deactivate",
                 "can_be_department_admin",
@@ -5615,260 +5352,6 @@ class DepartmentListCreateTests(APITestCase):
         self.assertEqual(response.status_code, 405)
         self.assertEqual(Department.objects.count(), 2)
 
-class DepartmentDetailAndActivationTests(APITestCase):
-    """Department edits and soft activation replace the old DELETE endpoint."""
-
-    @classmethod
-    def setUpTestData(cls):
-        User = get_user_model()
-
-        cls.admin = User.objects.create_superuser(
-            email="department.superuser@example.com",
-            name="Hospital Administrator",
-            password="StrongTestPassword123!",
-        )
-        cls.staff = User.objects.create_user(
-            email="department.staff@example.com",
-            name="Approved Nurse",
-            password="StrongTestPassword123!",
-            approval_status="approved",
-            is_active=True,
-        )
-        cls.department_admin = User.objects.create_user(
-            email="department.manager@example.com",
-            name="Department Administrator",
-            password="StrongTestPassword123!",
-            approval_status="approved",
-            is_active=True,
-        )
-
-        cls.department = Department.objects.create(
-            name="Cardiology",
-            description="Heart care",
-        )
-
-        cls.administrator_role = Role.objects.get(name="Administrator")
-        cls.nurse_role = Role.objects.get(name="Nurse")
-
-        cls.administrator_membership = DepartmentMembership.objects.create(
-            user=cls.department_admin,
-            department=cls.department,
-            role=cls.administrator_role,
-        )
-        cls.staff_membership = DepartmentMembership.objects.create(
-            user=cls.staff,
-            department=cls.department,
-            role=cls.nurse_role,
-        )
-
-        cls.detail_url = reverse(
-            "department-detail",
-            kwargs={"department_id": cls.department.id},
-        )
-        cls.deactivate_url = reverse(
-            "department-deactivate",
-            kwargs={"department_id": cls.department.id},
-        )
-        cls.activate_url = reverse(
-            "department-activate",
-            kwargs={"department_id": cls.department.id},
-        )
-
-    def test_superuser_can_update_name_and_description(self):
-        self.client.force_authenticate(user=self.admin)
-        response = self.client.patch(
-            self.detail_url,
-            {"name": "Heart Center", "description": "Specialized heart care"},
-            format="json",
-        )
-        self.assertEqual(response.status_code, 200)
-        self.department.refresh_from_db()
-        self.assertEqual(self.department.name, "Heart Center")
-        self.assertEqual(self.department.description, "Specialized heart care")
-
-    def test_partial_update_preserves_other_fields(self):
-        self.client.force_authenticate(user=self.admin)
-        response = self.client.patch(
-            self.detail_url,
-            {"name": "Heart Center"},
-            format="json",
-        )
-        self.assertEqual(response.status_code, 200)
-        self.department.refresh_from_db()
-        self.assertEqual(self.department.description, "Heart care")
-        self.assertTrue(self.department.is_active)
-        self.assertTrue(self.department.accepts_new_tasks)
-
-    def test_department_status_fields_cannot_be_changed_by_detail_patch(self):
-        self.client.force_authenticate(user=self.admin)
-        response = self.client.patch(
-            self.detail_url,
-            {"is_active": False, "accepts_new_tasks": False},
-            format="json",
-        )
-        self.assertEqual(response.status_code, 200)
-        self.department.refresh_from_db()
-        self.assertTrue(self.department.is_active)
-        self.assertTrue(self.department.accepts_new_tasks)
-
-    def test_department_admin_cannot_edit_department_information(self):
-        self.client.force_authenticate(user=self.department_admin)
-        response = self.client.patch(
-            self.detail_url,
-            {"name": "Heart Center"},
-            format="json",
-        )
-        self.assertEqual(response.status_code, 403)
-        self.department.refresh_from_db()
-        self.assertEqual(self.department.name, "Cardiology")
-
-    def test_regular_staff_cannot_edit_department(self):
-        self.client.force_authenticate(user=self.staff)
-        response = self.client.patch(
-            self.detail_url,
-            {"description": "Changed"},
-            format="json",
-        )
-        self.assertEqual(response.status_code, 403)
-        self.department.refresh_from_db()
-        self.assertEqual(self.department.description, "Heart care")
-
-    def test_anonymous_user_cannot_edit_department(self):
-        response = self.client.patch(
-            self.detail_url,
-            {"name": "Changed"},
-            format="json",
-        )
-        self.assertIn(response.status_code, (401, 403))
-
-    def test_inactive_department_cannot_be_edited(self):
-        self.department.is_active = False
-        self.department.save(update_fields=["is_active"])
-        self.client.force_authenticate(user=self.admin)
-        response = self.client.patch(
-            self.detail_url,
-            {"name": "Changed"},
-            format="json",
-        )
-        self.assertEqual(response.status_code, 409)
-        self.department.refresh_from_db()
-        self.assertEqual(self.department.name, "Cardiology")
-
-    def test_nonexistent_department_update_returns_404(self):
-        self.client.force_authenticate(user=self.admin)
-        response = self.client.patch(
-            reverse("department-detail", kwargs={"department_id": 999999}),
-            {"name": "Changed"},
-            format="json",
-        )
-        self.assertEqual(response.status_code, 404)
-
-    def test_delete_is_not_supported_even_with_memberships(self):
-        self.client.force_authenticate(user=self.admin)
-        response = self.client.delete(self.detail_url)
-        self.assertEqual(response.status_code, 405)
-        self.assertTrue(Department.objects.filter(pk=self.department.id).exists())
-        self.assertTrue(
-            DepartmentMembership.objects.filter(
-                pk=self.staff_membership.id,
-            ).exists()
-        )
-
-    def test_detail_get_is_supported(self):
-        self.client.force_authenticate(user=self.admin)
-        response = self.client.get(self.detail_url)
-        self.assertEqual(response.status_code, 200)
-
-    def test_department_deactivation_preserves_memberships(self):
-        self.client.force_authenticate(user=self.admin)
-        response = self.client.post(self.deactivate_url)
-        self.assertEqual(response.status_code, 200)
-        self.department.refresh_from_db()
-        self.assertFalse(self.department.is_active)
-        self.assertTrue(
-            DepartmentMembership.objects.filter(
-                pk=self.administrator_membership.id,
-            ).exists()
-        )
-        self.assertTrue(
-            DepartmentMembership.objects.filter(
-                pk=self.staff_membership.id,
-            ).exists()
-        )
-
-    def test_deactivating_twice_returns_conflict(self):
-        self.client.force_authenticate(user=self.admin)
-        self.assertEqual(self.client.post(self.deactivate_url).status_code, 200)
-        self.assertEqual(self.client.post(self.deactivate_url).status_code, 409)
-
-    def test_department_activation_succeeds(self):
-        self.department.is_active = False
-        self.department.save(update_fields=["is_active"])
-        self.client.force_authenticate(user=self.admin)
-        response = self.client.post(self.activate_url)
-        self.assertEqual(response.status_code, 200)
-        self.department.refresh_from_db()
-        self.assertTrue(self.department.is_active)
-
-    def test_activating_active_department_returns_conflict(self):
-        self.client.force_authenticate(user=self.admin)
-        response = self.client.post(self.activate_url)
-        self.assertEqual(response.status_code, 409)
-
-    def test_department_admin_cannot_deactivate_department(self):
-        self.client.force_authenticate(user=self.department_admin)
-        response = self.client.post(self.deactivate_url)
-        self.assertEqual(response.status_code, 403)
-        self.department.refresh_from_db()
-        self.assertTrue(self.department.is_active)
-
-    def test_department_admin_cannot_activate_department(self):
-        self.department.is_active = False
-        self.department.save(update_fields=["is_active"])
-        self.client.force_authenticate(user=self.department_admin)
-        response = self.client.post(self.activate_url)
-        self.assertEqual(response.status_code, 403)
-        self.department.refresh_from_db()
-        self.assertFalse(self.department.is_active)
-
-    def test_patch_without_csrf_is_rejected(self):
-        client = APIClient(enforce_csrf_checks=True)
-        client.force_login(self.admin)
-        response = client.patch(
-            self.detail_url,
-            {"name": "Changed"},
-            format="json",
-        )
-        self.assertEqual(response.status_code, 403)
-
-    def test_patch_with_valid_csrf_succeeds(self):
-        client = APIClient(enforce_csrf_checks=True)
-        client.force_login(self.admin)
-        client.get(reverse("csrf"))
-        response = client.patch(
-            self.detail_url,
-            {"name": "Heart Center"},
-            format="json",
-            HTTP_X_CSRFTOKEN=client.cookies["csrftoken"].value,
-        )
-        self.assertEqual(response.status_code, 200)
-
-    def test_deactivation_without_csrf_is_rejected(self):
-        client = APIClient(enforce_csrf_checks=True)
-        client.force_login(self.admin)
-        response = client.post(self.deactivate_url)
-        self.assertEqual(response.status_code, 403)
-
-    def test_deactivation_with_valid_csrf_succeeds(self):
-        client = APIClient(enforce_csrf_checks=True)
-        client.force_login(self.admin)
-        client.get(reverse("csrf"))
-        response = client.post(
-            self.deactivate_url,
-            HTTP_X_CSRFTOKEN=client.cookies["csrftoken"].value,
-        )
-        self.assertEqual(response.status_code, 200)
-
 class DepartmentMembershipListCreateTests(APITestCase):
 
     @classmethod
@@ -6672,6 +6155,17 @@ class DepartmentMembershipDetailTests(APITestCase):
 
         self.assertEqual(self.membership.role, self.nurse)
 
+    def test_patch_with_current_membership_role_is_rejected(self):
+        self.client.force_authenticate(user=self.admin)
+
+        response = self.client.patch(
+            self.url, {"role": self.nurse.id}, format="json"
+        )
+
+        self.assertEqual(response.status_code, 405)
+        self.membership.refresh_from_db()
+        self.assertEqual(self.membership.role, self.nurse)
+
     def test_patch_cannot_modify_membership_identity(self):
         self.client.force_authenticate(user=self.admin)
 
@@ -7099,321 +6593,6 @@ class RoleListCreateTests(APITestCase):
 
         self.assertEqual(Role.objects.count(), 3)
 
-class RolePermissionModelTests(TestCase):
-
-    @classmethod
-    def setUpTestData(cls):
-        User = get_user_model()
-
-        cls.staff = User.objects.create_user(
-            email="staff@example.com",
-            name="Approved Staff",
-            password="StrongTestPassword123!",
-            approval_status="approved",
-            is_active=True,
-        )
-
-        cls.nurse = Role.objects.get(name="Nurse")
-
-        # Test-only role, not part of CareFlow's predefined roles
-        cls.coordinator = Role.objects.create(
-            name="Coordinator",
-            description="Coordinates departmental tasks.",
-        )
-
-        cls.emergency = Department.objects.create(
-            name="Emergency",
-        )
-
-    # =====================================================
-    # Creating permissions
-    # =====================================================
-
-    def test_can_create_role_permission(self):
-        permission = RolePermission.objects.create(
-            role=self.coordinator,
-            codename="tasks.view",
-        )
-
-        self.assertIsNotNone(permission.id)
-        self.assertEqual(permission.role, self.coordinator)
-        self.assertEqual(permission.codename, "tasks.view")
-
-        self.assertTrue(
-            RolePermission.objects.filter(
-                role=self.coordinator,
-                codename="tasks.view",
-            ).exists()
-        )
-
-    def test_role_can_have_multiple_permissions(self):
-        RolePermission.objects.create(
-            role=self.coordinator,
-            codename="tasks.view",
-        )
-
-        RolePermission.objects.create(
-            role=self.coordinator,
-            codename="tasks.assign",
-        )
-
-        RolePermission.objects.create(
-            role=self.coordinator,
-            codename="tasks.reassign",
-        )
-
-        self.assertEqual(
-            RolePermission.objects.filter(
-                role=self.coordinator,
-            ).count(),
-            3,
-        )
-
-    def test_different_roles_can_share_same_permission(self):
-        # Nurse already has tasks.view from migration 0007.
-        nurse_permission = RolePermission.objects.get(
-            role=self.nurse,
-            codename="tasks.view",
-        )
-
-        coordinator_permission = RolePermission.objects.create(
-            role=self.coordinator,
-            codename="tasks.view",
-        )
-
-        self.assertEqual(
-            nurse_permission.codename,
-            coordinator_permission.codename,
-        )
-
-        self.assertNotEqual(
-            nurse_permission.role,
-            coordinator_permission.role,
-        )
-
-        self.assertEqual(
-            RolePermission.objects.filter(
-                role__in=[self.nurse, self.coordinator],
-                codename="tasks.view",
-            ).count(),
-            2,
-        )
-
-    # =====================================================
-    # UniqueConstraint
-    # =====================================================
-
-    def test_duplicate_role_permission_is_rejected(self):
-        RolePermission.objects.create(
-            role=self.coordinator,
-            codename="tasks.assign",
-        )
-
-        with self.assertRaises(IntegrityError):
-            with transaction.atomic():
-                RolePermission.objects.create(
-                    role=self.coordinator,
-                    codename="tasks.assign",
-                )
-
-        self.assertEqual(
-            RolePermission.objects.filter(
-                role=self.coordinator,
-                codename="tasks.assign",
-            ).count(),
-            1,
-        )
-
-    # =====================================================
-    # String representation
-    # =====================================================
-
-    def test_role_permission_string_representation(self):
-        permission = RolePermission.objects.create(
-            role=self.coordinator,
-            codename="tasks.assign",
-        )
-
-        self.assertEqual(
-            str(permission),
-            "Coordinator - tasks.assign",
-        )
-
-    # =====================================================
-    # Reverse relationship
-    # =====================================================
-
-    def test_role_permissions_related_name(self):
-        permission1 = RolePermission.objects.create(
-            role=self.coordinator,
-            codename="tasks.view",
-        )
-
-        permission2 = RolePermission.objects.create(
-            role=self.coordinator,
-            codename="tasks.assign",
-        )
-
-        self.assertEqual(
-            self.coordinator.permissions.count(),
-            2,
-        )
-
-        self.assertIn(
-            permission1,
-            self.coordinator.permissions.all(),
-        )
-
-        self.assertIn(
-            permission2,
-            self.coordinator.permissions.all(),
-        )
-
-    # =====================================================
-    # CASCADE: Deleting an unused role
-    # =====================================================
-
-    def test_deleting_unused_role_deletes_permissions(self):
-        permission = RolePermission.objects.create(
-            role=self.coordinator,
-            codename="tasks.assign",
-        )
-
-        permission_id = permission.id
-        role_id = self.coordinator.id
-
-        self.coordinator.delete()
-
-        self.assertFalse(
-            Role.objects.filter(id=role_id).exists()
-        )
-
-        self.assertFalse(
-            RolePermission.objects.filter(
-                id=permission_id,
-            ).exists()
-        )
-
-    def test_cascade_preserves_other_roles_permissions(self):
-        coordinator_permission = RolePermission.objects.create(
-            role=self.coordinator,
-            codename="tasks.assign",
-        )
-
-        # Retrieve the permission inserted by migration 0007.
-        nurse_permission = RolePermission.objects.get(
-            role=self.nurse,
-            codename="tasks.view",
-        )
-
-        total_before = RolePermission.objects.count()
-
-        self.coordinator.delete()
-
-        self.assertFalse(
-            RolePermission.objects.filter(
-                id=coordinator_permission.id,
-            ).exists()
-        )
-
-        self.assertTrue(
-            Role.objects.filter(
-                id=self.nurse.id,
-            ).exists()
-        )
-
-        self.assertTrue(
-            RolePermission.objects.filter(
-                id=nurse_permission.id,
-            ).exists()
-        )
-
-        self.assertEqual(
-            RolePermission.objects.count(),
-            total_before - 1,
-        )
-
-    # =====================================================
-    # PROTECT: Role assigned to staff
-    # =====================================================
-
-    def test_cannot_delete_role_assigned_to_staff(self):
-        DepartmentMembership.objects.create(
-            user=self.staff,
-            department=self.emergency,
-            role=self.nurse,
-        )
-
-        with self.assertRaises(ProtectedError):
-            self.nurse.delete()
-
-        self.assertTrue(
-            Role.objects.filter(
-                id=self.nurse.id,
-            ).exists()
-        )
-
-    def test_protected_role_deletion_preserves_permissions(self):
-        membership = DepartmentMembership.objects.create(
-            user=self.staff,
-            department=self.emergency,
-            role=self.nurse,
-        )
-
-        # This permission already exists.
-        permission = RolePermission.objects.get(
-            role=self.nurse,
-            codename="tasks.view",
-        )
-
-        with self.assertRaises(ProtectedError):
-            self.nurse.delete()
-
-        self.assertTrue(
-            Role.objects.filter(
-                id=self.nurse.id,
-            ).exists()
-        )
-
-        self.assertTrue(
-            RolePermission.objects.filter(
-                id=permission.id,
-            ).exists()
-        )
-
-        self.assertTrue(
-            DepartmentMembership.objects.filter(
-                id=membership.id,
-            ).exists()
-        )
-
-    # =====================================================
-    # Deleting a permission directly
-    # =====================================================
-
-    def test_deleting_permission_does_not_delete_role(self):
-        permission = RolePermission.objects.create(
-            role=self.coordinator,
-            codename="tasks.assign",
-        )
-
-        permission_id = permission.id
-
-        permission.delete()
-
-        self.assertFalse(
-            RolePermission.objects.filter(
-                id=permission_id,
-            ).exists()
-        )
-
-        self.assertTrue(
-            Role.objects.filter(
-                id=self.coordinator.id,
-            ).exists()
-        )
-
-
 class RegistrationWorkflowIntegrationTests(TestCase):
 
     @classmethod
@@ -7665,26 +6844,14 @@ class RegistrationWorkflowIntegrationTests(TestCase):
 
         self.assertEqual(reject_response.status_code, 200)
 
-        # Step 3: Account remains inactive.
+        self.assertFalse(User.objects.filter(pk=sara.pk).exists())
 
-        sara.refresh_from_db()
-
-        self.assertEqual(sara.approval_status, "rejected")
-        self.assertFalse(sara.is_active)
-
-        # Step 4: Requested information remains available.
-
-        self.assertEqual(
-            sara.requested_department,
-            self.emergency
+        stale_approval = self.post_with_csrf(
+            reverse("approve-registration", kwargs={"user_id": sara.pk})
         )
+        self.assertEqual(stale_approval.status_code, 404)
 
-        self.assertEqual(
-            sara.requested_role,
-            self.nurse_role
-        )
-
-        # Step 5: No confirmed membership exists.
+        # Step 3: No confirmed membership exists.
 
         self.assertFalse(
             DepartmentMembership.objects.filter(
@@ -7692,25 +6859,30 @@ class RegistrationWorkflowIntegrationTests(TestCase):
             ).exists()
         )
 
-        # Step 6: Sara disappears from pending registrations.
+        # Step 4: Sara disappears from pending registrations.
 
         pending_response = self.client.get(self.pending_url)
 
         self.assertEqual(pending_response.status_code, 200)
         self.assertEqual(pending_response.json(), [])
 
-        # Step 7: Sara cannot log in.
+        # Step 5: Sara cannot log in.
 
         self.client.logout()
 
         login_response = self.login_sara()
 
-        self.assertEqual(login_response.status_code, 403)
+        self.assertEqual(login_response.status_code, 401)
+        self.assertEqual(login_response.json()["error"], "Invalid email or password.")
 
-        self.assertEqual(
-            login_response.json()["error"],
-            "Your registration request was rejected."
-        )
+        retry_response = self.register_sara()
+        self.assertEqual(retry_response.status_code, 201)
+        replacement = User.objects.get(email=self.registration_data["email"])
+        self.assertNotEqual(replacement.pk, sara.pk)
+        self.assertEqual(replacement.approval_status, "pending")
+        self.assertFalse(replacement.is_active)
+        self.assertEqual(replacement.requested_department, self.emergency)
+        self.assertEqual(replacement.requested_role, self.nurse_role)
 
 class DepartmentAdminPermissionTests(TestCase):
 
@@ -8342,489 +7514,6 @@ class DepartmentScopedPendingRegistrationsTests(TestCase):
             )
 
             index += 1
-
-class DepartmentTaskAcceptanceTests(APITestCase):
-
-    def setUp(self):
-        User = get_user_model()
-
-        self.admin = User.objects.create_superuser(
-            email="admin@example.com",
-            name="Hospital Admin",
-            password="StrongTestPassword123!",
-        )
-
-        self.emergency_admin = User.objects.create_user(
-            email="emergency.admin@example.com",
-            name="Emergency Administrator",
-            password="StrongTestPassword123!",
-            approval_status="approved",
-            is_active=True,
-        )
-
-        self.cardiology_admin = User.objects.create_user(
-            email="cardiology.admin@example.com",
-            name="Cardiology Administrator",
-            password="StrongTestPassword123!",
-            approval_status="approved",
-            is_active=True,
-        )
-
-        self.nurse = User.objects.create_user(
-            email="nurse@example.com",
-            name="Emergency Nurse",
-            password="StrongTestPassword123!",
-            approval_status="approved",
-            is_active=True,
-        )
-
-        self.doctor = User.objects.create_user(
-            email="doctor@example.com",
-            name="Emergency Doctor",
-            password="StrongTestPassword123!",
-            approval_status="approved",
-            is_active=True,
-        )
-
-        self.pending_user = User.objects.create_user(
-            email="pending@example.com",
-            name="Pending User",
-            password="StrongTestPassword123!",
-            approval_status="pending",
-            is_active=False,
-        )
-
-        self.emergency = Department.objects.create(
-            name="Emergency",
-            description="Emergency medical services",
-        )
-
-        self.cardiology = Department.objects.create(
-            name="Cardiology",
-            description="Cardiology services",
-        )
-
-        administrator_role = Role.objects.get(
-            name="Administrator"
-        )
-
-        nurse_role = Role.objects.get(name="Nurse")
-        doctor_role = Role.objects.get(name="Doctor")
-
-        DepartmentMembership.objects.create(
-            user=self.emergency_admin,
-            department=self.emergency,
-            role=administrator_role,
-        )
-
-        DepartmentMembership.objects.create(
-            user=self.cardiology_admin,
-            department=self.cardiology,
-            role=administrator_role,
-        )
-
-        DepartmentMembership.objects.create(
-            user=self.nurse,
-            department=self.emergency,
-            role=nurse_role,
-        )
-
-        DepartmentMembership.objects.create(
-            user=self.doctor,
-            department=self.emergency,
-            role=doctor_role,
-        )
-
-        self.url = reverse(
-            "department-task-acceptance",
-            kwargs={"department_id": self.emergency.id},
-        )
-
-    # Default values
-
-    def test_department_accepts_new_tasks_by_default(self):
-        self.assertTrue(self.emergency.accepts_new_tasks)
-        self.assertTrue(self.cardiology.accepts_new_tasks)
-
-    # Superuser permissions
-
-    def test_superuser_can_pause_task_assignments(self):
-        self.client.force_authenticate(user=self.admin)
-
-        response = self.client.patch(
-            self.url,
-            {"accepts_new_tasks": False},
-            format="json",
-        )
-
-        self.assertEqual(response.status_code, 200)
-        self.assertFalse(response.data["accepts_new_tasks"])
-
-        self.emergency.refresh_from_db()
-
-        self.assertFalse(self.emergency.accepts_new_tasks)
-        self.assertTrue(self.emergency.is_active)
-
-    def test_superuser_can_resume_task_assignments(self):
-        self.emergency.accepts_new_tasks = False
-        self.emergency.save(
-            update_fields=["accepts_new_tasks"]
-        )
-
-        self.client.force_authenticate(user=self.admin)
-
-        response = self.client.patch(
-            self.url,
-            {"accepts_new_tasks": True},
-            format="json",
-        )
-
-        self.assertEqual(response.status_code, 200)
-        self.assertTrue(response.data["accepts_new_tasks"])
-
-        self.emergency.refresh_from_db()
-
-        self.assertTrue(self.emergency.accepts_new_tasks)
-
-    def test_superuser_can_modify_another_department(self):
-        self.client.force_authenticate(user=self.admin)
-
-        url = reverse(
-            "department-task-acceptance",
-            kwargs={"department_id": self.cardiology.id},
-        )
-
-        response = self.client.patch(
-            url,
-            {"accepts_new_tasks": False},
-            format="json",
-        )
-
-        self.assertEqual(response.status_code, 200)
-
-        self.cardiology.refresh_from_db()
-
-        self.assertFalse(self.cardiology.accepts_new_tasks)
-
-    # Department Administrator permissions
-
-    def test_department_admin_can_pause_own_department(self):
-        self.client.force_authenticate(
-            user=self.emergency_admin
-        )
-
-        response = self.client.patch(
-            self.url,
-            {"accepts_new_tasks": False},
-            format="json",
-        )
-
-        self.assertEqual(response.status_code, 200)
-
-        self.emergency.refresh_from_db()
-
-        self.assertFalse(self.emergency.accepts_new_tasks)
-
-    def test_department_admin_can_resume_own_department(self):
-        self.emergency.accepts_new_tasks = False
-        self.emergency.save(
-            update_fields=["accepts_new_tasks"]
-        )
-
-        self.client.force_authenticate(
-            user=self.emergency_admin
-        )
-
-        response = self.client.patch(
-            self.url,
-            {"accepts_new_tasks": True},
-            format="json",
-        )
-
-        self.assertEqual(response.status_code, 200)
-
-        self.emergency.refresh_from_db()
-
-        self.assertTrue(self.emergency.accepts_new_tasks)
-
-    def test_department_admin_cannot_modify_another_department(self):
-        self.client.force_authenticate(
-            user=self.cardiology_admin
-        )
-
-        response = self.client.patch(
-            self.url,
-            {"accepts_new_tasks": False},
-            format="json",
-        )
-
-        self.assertEqual(response.status_code, 403)
-
-        self.emergency.refresh_from_db()
-
-        self.assertTrue(self.emergency.accepts_new_tasks)
-
-    # Regular staff permissions
-
-    def test_nurse_cannot_change_task_acceptance(self):
-        self.client.force_authenticate(user=self.nurse)
-
-        response = self.client.patch(
-            self.url,
-            {"accepts_new_tasks": False},
-            format="json",
-        )
-
-        self.assertEqual(response.status_code, 403)
-
-        self.emergency.refresh_from_db()
-
-        self.assertTrue(self.emergency.accepts_new_tasks)
-
-    def test_doctor_cannot_change_task_acceptance(self):
-        self.client.force_authenticate(user=self.doctor)
-
-        response = self.client.patch(
-            self.url,
-            {"accepts_new_tasks": False},
-            format="json",
-        )
-
-        self.assertEqual(response.status_code, 403)
-
-        self.emergency.refresh_from_db()
-
-        self.assertTrue(self.emergency.accepts_new_tasks)
-
-    def test_unauthenticated_user_cannot_change_task_acceptance(self):
-        response = self.client.patch(
-            self.url,
-            {"accepts_new_tasks": False},
-            format="json",
-        )
-
-        self.assertIn(response.status_code, [401, 403])
-
-        self.emergency.refresh_from_db()
-
-        self.assertTrue(self.emergency.accepts_new_tasks)
-
-    def test_pending_user_cannot_change_task_acceptance(self):
-        self.client.force_authenticate(
-            user=self.pending_user
-        )
-
-        response = self.client.patch(
-            self.url,
-            {"accepts_new_tasks": False},
-            format="json",
-        )
-
-        self.assertEqual(response.status_code, 403)
-
-        self.emergency.refresh_from_db()
-
-        self.assertTrue(self.emergency.accepts_new_tasks)
-
-    # Inactive departments
-
-    def test_superuser_cannot_modify_inactive_department(self):
-        self.emergency.is_active = False
-        self.emergency.save(
-            update_fields=["is_active"]
-        )
-
-        self.client.force_authenticate(user=self.admin)
-
-        response = self.client.patch(
-            self.url,
-            {"accepts_new_tasks": False},
-            format="json",
-        )
-
-        self.assertEqual(response.status_code, 409)
-
-        self.emergency.refresh_from_db()
-
-        self.assertTrue(self.emergency.accepts_new_tasks)
-        self.assertFalse(self.emergency.is_active)
-
-    def test_department_admin_cannot_modify_inactive_department(self):
-        self.emergency.is_active = False
-        self.emergency.save(
-            update_fields=["is_active"]
-        )
-
-        self.client.force_authenticate(
-            user=self.emergency_admin
-        )
-
-        response = self.client.patch(
-            self.url,
-            {"accepts_new_tasks": False},
-            format="json",
-        )
-
-        self.assertEqual(response.status_code, 409)
-
-        self.emergency.refresh_from_db()
-
-        self.assertTrue(self.emergency.accepts_new_tasks)
-
-    # Request validation
-
-    def test_string_value_is_rejected(self):
-        self.client.force_authenticate(user=self.admin)
-
-        response = self.client.patch(
-            self.url,
-            {"accepts_new_tasks": "false"},
-            format="json",
-        )
-
-        self.assertEqual(response.status_code, 400)
-        self.assertIn("accepts_new_tasks", response.data)
-
-        self.emergency.refresh_from_db()
-
-        self.assertTrue(self.emergency.accepts_new_tasks)
-
-    def test_integer_value_is_rejected(self):
-        self.client.force_authenticate(user=self.admin)
-
-        response = self.client.patch(
-            self.url,
-            {"accepts_new_tasks": 0},
-            format="json",
-        )
-
-        self.assertEqual(response.status_code, 400)
-
-        self.emergency.refresh_from_db()
-
-        self.assertTrue(self.emergency.accepts_new_tasks)
-
-    def test_missing_field_is_rejected(self):
-        self.client.force_authenticate(user=self.admin)
-
-        response = self.client.patch(
-            self.url,
-            {},
-            format="json",
-        )
-
-        self.assertEqual(response.status_code, 400)
-
-    def test_additional_fields_are_rejected(self):
-        self.client.force_authenticate(user=self.admin)
-
-        response = self.client.patch(
-            self.url,
-            {
-                "accepts_new_tasks": False,
-                "name": "Modified Emergency",
-            },
-            format="json",
-        )
-
-        self.assertEqual(response.status_code, 400)
-
-        self.emergency.refresh_from_db()
-
-        self.assertEqual(self.emergency.name, "Emergency")
-        self.assertTrue(self.emergency.accepts_new_tasks)
-
-    def test_nonexistent_department_returns_404(self):
-        self.client.force_authenticate(user=self.admin)
-
-        url = reverse(
-            "department-task-acceptance",
-            kwargs={"department_id": 999999},
-        )
-
-        response = self.client.patch(
-            url,
-            {"accepts_new_tasks": False},
-            format="json",
-        )
-
-        self.assertEqual(response.status_code, 404)
-
-    # Existing memberships
-
-    def test_pausing_assignments_preserves_department_memberships(self):
-        self.client.force_authenticate(user=self.admin)
-
-        original_membership_count = (
-            DepartmentMembership.objects.filter(
-                department=self.emergency
-            ).count()
-        )
-
-        response = self.client.patch(
-            self.url,
-            {"accepts_new_tasks": False},
-            format="json",
-        )
-
-        self.assertEqual(response.status_code, 200)
-
-        self.assertEqual(
-            DepartmentMembership.objects.filter(
-                department=self.emergency
-            ).count(),
-            original_membership_count,
-        )
-
-        self.assertTrue(
-            DepartmentMembership.objects.filter(
-                user=self.emergency_admin,
-                department=self.emergency,
-                role__name="Administrator",
-            ).exists()
-        )
-
-    # CSRF protection
-
-    def test_patch_without_csrf_token_is_rejected(self):
-        client = APIClient(enforce_csrf_checks=True)
-        client.force_login(self.admin)
-
-        response = client.patch(
-            self.url,
-            {"accepts_new_tasks": False},
-            format="json",
-        )
-
-        self.assertEqual(response.status_code, 403)
-
-        self.emergency.refresh_from_db()
-
-        self.assertTrue(self.emergency.accepts_new_tasks)
-
-    def test_patch_with_valid_csrf_token_succeeds(self):
-        client = APIClient(enforce_csrf_checks=True)
-        client.force_login(self.admin)
-
-        client.get(reverse("csrf"))
-
-        self.assertIn("csrftoken", client.cookies)
-
-        csrf_token = client.cookies["csrftoken"].value
-
-        response = client.patch(
-            self.url,
-            {"accepts_new_tasks": False},
-            format="json",
-            HTTP_X_CSRFTOKEN=csrf_token,
-        )
-
-        self.assertEqual(response.status_code, 200)
-
-        self.emergency.refresh_from_db()
-
-        self.assertFalse(self.emergency.accepts_new_tasks)
-
 
 class DepartmentMembershipAuthorizationTests(APITestCase):
     """Test department membership permissions and clinical role protection."""
@@ -9744,8 +8433,7 @@ class RegistrationLifecycleGuardTests(APITestCase):
             reverse("reject-registration", kwargs={"user_id": pending.id})
         )
         self.assertEqual(response.status_code, 200)
-        pending.refresh_from_db()
-        self.assertEqual(pending.approval_status, "rejected")
+        self.assertFalse(get_user_model().objects.filter(pk=pending.pk).exists())
 
     def test_inactive_department_administrator_cannot_reject(self):
         pending = self.create_pending_user()

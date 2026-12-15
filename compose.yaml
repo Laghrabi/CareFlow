@@ -70,7 +70,6 @@ services:
       DJANGO_DEBUG: "${DJANGO_DEBUG}"
       DJANGO_ALLOWED_HOSTS: "${DJANGO_ALLOWED_HOSTS}"
       DJANGO_ASGI_APP: "${DJANGO_ASGI_APP}"
-      SEED_DEV_DATA: "${SEED_DEV_DATA:-false}"
     volumes:
       - vault_token:/vault/token:ro
     depends_on:

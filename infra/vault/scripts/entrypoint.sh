@@ -21,7 +21,7 @@ rm -f "$READY_FILE"
   for var in POSTGRES_DB POSTGRES_USER POSTGRES_PASSWORD DJANGO_SECRET_KEY \
              GRAFANA_ADMIN_PASSWORD DISCORD_WEBHOOK_URL \
              DJANGO_SUPERUSER_EMAIL DJANGO_SUPERUSER_NAME DJANGO_SUPERUSER_PASSWORD \
-             DEV_STAFF_PASSWORD DB_HOST DB_PORT; do
+             DB_HOST DB_PORT; do
     if [ -z "$(printenv "$var" 2>/dev/null)" ]; then
       echo "ERROR: Required secret '$var' is missing or empty in .env" >&2
       exit 1
@@ -83,8 +83,7 @@ mkdir -p /vault/keys /vault/token /vault/secrets/db /vault/secrets/grafana
       DJANGO_SECRET_KEY="$DJANGO_SECRET_KEY" \
       DJANGO_SUPERUSER_EMAIL="$DJANGO_SUPERUSER_EMAIL" \
       DJANGO_SUPERUSER_NAME="$DJANGO_SUPERUSER_NAME" \
-      DJANGO_SUPERUSER_PASSWORD="$DJANGO_SUPERUSER_PASSWORD" \
-      DEV_STAFF_PASSWORD="$DEV_STAFF_PASSWORD"
+      DJANGO_SUPERUSER_PASSWORD="$DJANGO_SUPERUSER_PASSWORD"
 
     vault kv put secret/careflow/postgres \
       POSTGRES_PASSWORD="$POSTGRES_PASSWORD"

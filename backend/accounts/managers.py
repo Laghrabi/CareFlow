@@ -1,7 +1,22 @@
 from django.contrib.auth.base_user import BaseUserManager
 
 class UserManager(BaseUserManager):
+    """
+    Manage the creation of regular users and superusers.
+
+    Validate required user information, normalize email addresses,
+    securely hash passwords, and enforce account activation and
+    administrative privilege requirements.
+    """
+
     def create_user(self, email, password=None, **extra_fields):
+        """
+        Create and save a user with a valid email address and name.
+
+        Validate the required fields, normalize the email address,
+        hash the password, and create an inactive account by default.
+        """
+
         if not isinstance(email, str) or not email.strip():
             raise ValueError("An email address is required")
         
@@ -19,6 +34,14 @@ class UserManager(BaseUserManager):
         return user
     
     def create_superuser(self, email, password, **extra_fields):
+        """
+        Create and save an active, approved superuser.
+
+        Set the required administrative privileges and account status,
+        validate the provided values, and delegate user creation to
+        create_user().
+        """
+        
         extra_fields.setdefault("is_staff", True)
         extra_fields.setdefault("is_superuser", True)
         extra_fields.setdefault("is_active", True)

@@ -11,11 +11,8 @@ RUN npm run build
 FROM owasp/modsecurity-crs:4.25.2-nginx-alpine-202611190211-lts
 
 USER root
-RUN rm -f /docker-entrypoint.d/01-check-low-port.sh && \
-    rm -rf /usr/share/nginx/html/*
+RUN rm -rf /usr/share/nginx/html/*
 
-# Override upstream default SSL_PORT=8443 so built-in /usr/local/bin/healthcheck probes :443/healthz
-ENV SSL_PORT=443
 ENV BLOCKING_PARANOIA=2
 
 # Copy compiled React SPA build
@@ -28,4 +25,6 @@ COPY infra/nginx/modsecurity/RESPONSE-999-EXCLUSION-RULES-AFTER-CRS.conf /etc/mo
 # Copy default server block template
 COPY infra/nginx/conf.d/default.conf /etc/nginx/templates/conf.d/default.conf.template
 
-EXPOSE 80 443
+USER nginx
+
+EXPOSE 8080 8443

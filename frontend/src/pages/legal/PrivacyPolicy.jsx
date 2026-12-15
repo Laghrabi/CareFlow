@@ -21,8 +21,8 @@ function PrivacyPolicy() {
                         Use fictional patient and staff data for demonstrations and
                         testing. Do not enter real patient records into this deployment.
                     </p>
-                    <Link to="/login" className="privacy-back-link">
-                        ← Back to Login
+                    <Link to="/dashboard" className="privacy-back-link">
+                        ← Back to dashboard
                     </Link>
                 </header>
 
@@ -239,7 +239,7 @@ function PrivacyPolicy() {
                 <footer className="privacy-footer">
                     <p>© 2026 CareFlow</p>
                     <Link to="/terms">Terms of Service</Link>
-                    <Link to="/login">Back to Login</Link>
+                    <Link to="/dashboard">Back to Login</Link>
                 </footer>
             </main>
         </div>

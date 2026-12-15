@@ -1,7 +1,7 @@
 
 import "../../styles/Login.css";
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { loginUser, getCurrentUser } from "../../api/auth";
 
 function LeftPanel() {
@@ -72,8 +72,7 @@ function LeftPanel() {
   );
 }
 
-function RightPanel() {
-  const navigate = useNavigate();
+function RightPanel({ onLogin }) {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -92,7 +91,7 @@ function RightPanel() {
 
       await getCurrentUser();
 
-      navigate("/dashboard", { replace: true });
+      onLogin();
     } catch (err) {
       setError(err.message || "Login failed. Please try again.");
     } finally {
@@ -186,11 +185,11 @@ function RightPanel() {
   );
 }
 
-function Login() {
+function Login({ onLogin }) {
   return (
     <main className="login-card">
       <LeftPanel />
-      <RightPanel />
+      <RightPanel onLogin={onLogin} />
     </main>
   );
 }

@@ -86,7 +86,7 @@
                       },
                       {
                         "color": "dark-green",
-                        "value": 12
+                        "value": 11
                       }
                     ]
                   },
@@ -136,7 +136,7 @@
                       "spec": {
                         "editorMode": "code",
                         "exemplar": false,
-                        "expr": "pg_up",
+                        "expr": "max(pg_up * up{job=\"postgres\"}) or vector(0)",
                         "instant": true,
                         "legendFormat": "PostgreSQL",
                         "range": false
@@ -159,7 +159,7 @@
                       "spec": {
                         "editorMode": "code",
                         "exemplar": false,
-                        "expr": "redis_up",
+                        "expr": "max(redis_up * up{job=\"redis\"}) or vector(0)",
                         "instant": true,
                         "legendFormat": "Redis",
                         "range": false
@@ -205,7 +205,7 @@
                       "spec": {
                         "editorMode": "code",
                         "exemplar": false,
-                        "expr": "nginx_up",
+                        "expr": "count((time() - container_last_seen{name=\"careflow_nginx\"}) < 30) or vector(0)",
                         "instant": true,
                         "legendFormat": "Nginx",
                         "range": false
@@ -228,7 +228,7 @@
                       "spec": {
                         "editorMode": "code",
                         "exemplar": false,
-                        "expr": "up{job=\"Vault\"}",
+                        "expr": "count((time() - container_last_seen{name=\"careflow_vault\"}) < 30) or vector(0)",
                         "instant": true,
                         "legendFormat": "Vault",
                         "range": false
@@ -251,37 +251,14 @@
                       "spec": {
                         "editorMode": "code",
                         "exemplar": false,
-                        "expr": "up{job=\"Grafana\"}",
+                        "expr": "up{job=\"node-exporter\"}",
                         "instant": true,
-                        "legendFormat": "Grafana",
+                        "legendFormat": "Node Exporter",
                         "range": false
                       },
                       "version": "v0"
                     },
                     "refId": "F"
-                  }
-                },
-                {
-                  "kind": "PanelQuery",
-                  "spec": {
-                    "hidden": false,
-                    "query": {
-                      "datasource": {
-                        "name": "prometheus"
-                      },
-                      "group": "prometheus",
-                      "kind": "DataQuery",
-                      "spec": {
-                        "editorMode": "code",
-                        "exemplar": false,
-                        "expr": "up{job=\"prometheus\"}",
-                        "instant": true,
-                        "legendFormat": "Prometheus",
-                        "range": false
-                      },
-                      "version": "v0"
-                    },
-                    "refId": "G"
                   }
                 },
                 {
@@ -304,7 +281,7 @@
                       },
                       "version": "v0"
                     },
-                    "refId": "H"
+                    "refId": "G"
                   }
                 }
               ],
@@ -634,7 +611,7 @@
                       "kind": "DataQuery",
                       "spec": {
                         "editorMode": "code",
-                        "expr": "sum by (state) (pg_stat_activity_count{datname=\"careflow_db\", state=~\"active|idle\"})",
+                        "expr": "sum by (state) (pg_stat_activity_count{datname!~\"postgres|template.*\", state=~\"active|idle\"})",
                         "legendFormat": "{{state}}",
                         "range": true
                       },

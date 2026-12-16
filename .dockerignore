@@ -6,13 +6,14 @@ README.md
 Makefile
 compose.yaml
 backend
-backups
 docs
 DevOps_Resources
 infra/nginx/ssl
 infra/vault
 infra/monitoring
 infra/scripts
+frontend/tests
+**/.gitkeep
 **/node_modules
 **/dist
 **/build

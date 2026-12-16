@@ -4,10 +4,10 @@ providers:
   - name: "CareFlow"
     orgId: 1
     folder: "CareFlow Infrastructure"
+    folderUid: "careflow-infra"
     type: file
     disableDeletion: false
     editable: true
     options:
       path: /etc/grafana/provisioning/dashboards/json
-      foldersFromFilesStructure: false
 

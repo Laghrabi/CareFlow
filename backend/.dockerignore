@@ -6,7 +6,6 @@ venv/
 *.sqlite3
 .git/
 .gitkeep
-node_modules/
 .env
 .env.local
 tests/

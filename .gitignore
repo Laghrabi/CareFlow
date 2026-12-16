@@ -20,18 +20,10 @@ dist/
 build/
 .npm
 
-# Docker / Volumes
-postgres_data/
-redis_data/
-
 # OS / IDE
 .DS_Store
 .idea/
 .vscode/
-
-# Database Backups
-backups/*
-!backups/.gitkeep
 
 # DevOps Resources
 DevOps_Resources/

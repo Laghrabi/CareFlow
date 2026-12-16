@@ -271,19 +271,6 @@ export default function Dashboard() {
                     : "Assigned task data unavailable.")}
                 </p>
               )}
-
-              <Link
-                to="/my-tasks"
-                className="cf-assigned-link"
-              >
-                View Task Directory
-                <span
-                  className="material-symbols-outlined"
-                  aria-hidden="true"
-                >
-                  arrow_forward
-                </span>
-              </Link>
             </section>
           </div>
 

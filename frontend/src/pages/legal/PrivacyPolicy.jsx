@@ -239,7 +239,7 @@ function PrivacyPolicy() {
                 <footer className="privacy-footer">
                     <p>© 2026 CareFlow</p>
                     <Link to="/terms">Terms of Service</Link>
-                    <Link to="/dashboard">Back to Login</Link>
+                    <Link to="/dashboard">Back to dashboard</Link>
                 </footer>
             </main>
         </div>

@@ -119,6 +119,7 @@ services:
       - "--storage.tsdb.retention.time=7d"
     networks:
       - monitoring-net
+      - data-net
     healthcheck:
       test: [ "CMD-SHELL", "wget -q --spider http://127.0.0.1:9090/-/healthy || exit 1" ]
       interval: 15s

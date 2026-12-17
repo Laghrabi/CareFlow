@@ -69,11 +69,7 @@ groups:
             datasourceUid: prometheus
             model:
               editorMode: code
-<<<<<<< HEAD
               expr: max(redis_up * up{job="redis"}) or vector(0)
-=======
-              expr: redis_up
->>>>>>> 86b3f97569cbd8467b193bf1618a70af83212730
               instant: true
               range: false
               refId: A
@@ -117,11 +113,7 @@ groups:
             datasourceUid: prometheus
             model:
               editorMode: code
-<<<<<<< HEAD
               expr: count((time() - container_last_seen{name="careflow_nginx"}) < 30) or vector(0)
-=======
-              expr: nginx_up
->>>>>>> 86b3f97569cbd8467b193bf1618a70af83212730
               instant: true
               range: false
               refId: A
@@ -209,11 +201,7 @@ groups:
             datasourceUid: prometheus
             model:
               editorMode: code
-<<<<<<< HEAD
               expr: count((time() - container_last_seen{name="careflow_vault"}) < 30) or vector(0)
-=======
-              expr: up{job="Vault"}
->>>>>>> 86b3f97569cbd8467b193bf1618a70af83212730
               instant: true
               range: false
               refId: A
@@ -350,11 +338,7 @@ groups:
             datasourceUid: prometheus
             model:
               editorMode: code
-<<<<<<< HEAD
               expr: 100 - (node_filesystem_avail_bytes{mountpoint="/",fstype!~"tmpfs|overlay|rootfs"} / node_filesystem_size_bytes{mountpoint="/",fstype!~"tmpfs|overlay|rootfs"} * 100)
-=======
-              expr: 100 - (node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"} * 100)
->>>>>>> 86b3f97569cbd8467b193bf1618a70af83212730
               instant: true
               range: false
               refId: A

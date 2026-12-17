@@ -448,7 +448,7 @@ class DepartmentMembershipDetailView(APIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 @method_decorator(csrf_protect, name="dispatch")
-class RoleListCreateView(APIView):
+class RoleListView(APIView):
     permission_classes = [AllowAny]
 
     def get(self, request):

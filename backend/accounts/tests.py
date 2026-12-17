@@ -3059,6 +3059,23 @@ class UserProfileTests(APITestCase):
         self.assertNotIn("phone_number", response.data)
         self.assertNotIn("show_phone_number", response.data)
 
+    def test_authenticated_profile_patch_is_not_allowed(self):
+        client = APIClient(enforce_csrf_checks=True)
+        client.force_login(self.owner)
+        csrf_response = client.get(reverse("csrf"))
+        self.assertEqual(csrf_response.status_code, status.HTTP_200_OK)
+        before = client.get(self.url).json()
+
+        response = client.patch(
+            self.url,
+            {"name": "Changed name", "email": "changed@example.com"},
+            format="json",
+            HTTP_X_CSRFTOKEN=csrf_response.json()["csrf_token"],
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+        self.assertEqual(client.get(self.url).json(), before)
+
     def test_unauthenticated_user_cannot_get_profile(self):
         response = self.client.get(self.url)
 
@@ -3094,329 +3111,6 @@ class UserProfileTests(APITestCase):
 
         self.assertEqual(response.status_code, 403)
 
-
-class UpdateProfileTests(APITestCase):
-
-    def setUp(self):
-        User = get_user_model()
-
-        self.user = User.objects.create_user(
-            email="owner@example.com",
-            name="Original Name",
-            password="StrongTestPassword123!",
-            avatar="https://example.com/old.png",
-            approval_status="approved",
-            is_active=True,
-        )
-
-        self.url = "/api/auth/me/"
-
-    def test_user_can_update_multiple_fields(self):
-        self.client.force_authenticate(user=self.user)
-
-        response = self.client.patch(
-            self.url,
-            {
-                "name": "Updated Name",
-                "avatar": "https://example.com/new.png",
-                "phone_number": "+212698765432",
-                "show_phone_number": True,
-            },
-            format="json",
-        )
-
-        self.assertEqual(response.status_code, 200)
-
-        self.user.refresh_from_db()
-
-        self.assertEqual(self.user.name, "Updated Name")
-        self.assertEqual(
-            self.user.avatar,
-            "https://example.com/new.png",
-        )
-        self.assertEqual(response.data["name"], "Updated Name")
-        self.assertEqual(response.data["avatar"], "https://example.com/new.png")
-        self.assertNotIn("phone_number", response.data)
-        self.assertNotIn("show_phone_number", response.data)
-
-        with connection.cursor() as cursor:
-            columns = {
-                column.name
-                for column in connection.introspection.get_table_description(
-                    cursor, self.user._meta.db_table
-                )
-            }
-        self.assertNotIn("phone_number", columns)
-        self.assertNotIn("show_phone_number", columns)
-
-    def test_partial_update_preserves_other_fields(self):
-        self.client.force_authenticate(user=self.user)
-
-        response = self.client.patch(
-            self.url,
-            {"name": "New Name"},
-            format="json",
-        )
-
-        self.assertEqual(response.status_code, 200)
-
-        self.user.refresh_from_db()
-
-        self.assertEqual(self.user.name, "New Name")
-        self.assertEqual(
-            self.user.avatar,
-            "https://example.com/old.png",
-        )
-
-    def test_empty_name_is_rejected(self):
-        self.client.force_authenticate(user=self.user)
-
-        response = self.client.patch(
-            self.url,
-            {"name": ""},
-            format="json",
-        )
-
-        self.assertEqual(response.status_code, 400)
-        self.assertIn("name", response.data)
-
-        self.user.refresh_from_db()
-        self.assertEqual(self.user.name, "Original Name")
-
-    def test_user_cannot_modify_protected_fields(self):
-        self.client.force_authenticate(user=self.user)
-
-        response = self.client.patch(
-            self.url,
-            {
-                "approval_status": "rejected",
-                "is_active": False,
-                "is_staff": True,
-                "is_superuser": True,
-                "status": "online",
-            },
-            format="json",
-        )
-
-        self.assertEqual(response.status_code, 200)
-
-        self.user.refresh_from_db()
-
-        self.assertEqual(self.user.approval_status, "approved")
-        self.assertTrue(self.user.is_active)
-        self.assertFalse(self.user.is_staff)
-        self.assertFalse(self.user.is_superuser)
-        self.assertNotIn("status", response.data)
-
-    def test_user_can_only_update_own_profile(self):
-        User = get_user_model()
-
-        other_user = User.objects.create_user(
-            email="other@example.com",
-            name="Other User",
-            password="StrongTestPassword123!",
-            approval_status="approved",
-            is_active=True,
-        )
-
-        self.client.force_authenticate(user=self.user)
-
-        response = self.client.patch(
-            self.url,
-            {
-                "name": "Changed Name",
-                "id": other_user.id,
-            },
-            format="json",
-        )
-
-        self.assertEqual(response.status_code, 200)
-
-        self.user.refresh_from_db()
-        other_user.refresh_from_db()
-
-        self.assertEqual(self.user.name, "Changed Name")
-        self.assertEqual(other_user.name, "Other User")
-
-    def test_unauthenticated_user_cannot_update_profile(self):
-        response = self.client.patch(
-            self.url,
-            {"name": "Unauthorized Change"},
-            format="json",
-        )
-
-        self.assertIn(response.status_code, [401, 403])
-
-        self.user.refresh_from_db()
-        self.assertEqual(self.user.name, "Original Name")
-
-    def test_pending_user_cannot_update_profile(self):
-        self.user.approval_status = "pending"
-        self.user.save(update_fields=["approval_status"])
-
-        self.client.force_authenticate(user=self.user)
-
-        response = self.client.patch(
-            self.url,
-            {"name": "Unauthorized Change"},
-            format="json",
-        )
-
-        self.assertEqual(response.status_code, 403)
-
-        self.user.refresh_from_db()
-        self.assertEqual(self.user.name, "Original Name")
-
-    def test_rejected_user_cannot_update_profile(self):
-        self.user.approval_status = "rejected"
-        self.user.save(update_fields=["approval_status"])
-
-        self.client.force_authenticate(user=self.user)
-
-        response = self.client.patch(
-            self.url,
-            {"name": "Unauthorized Change"},
-            format="json",
-        )
-
-        self.assertEqual(response.status_code, 403)
-
-        self.user.refresh_from_db()
-        self.assertEqual(self.user.name, "Original Name")
-
-    def test_inactive_user_cannot_update_profile(self):
-        self.user.is_active = False
-        self.user.save(update_fields=["is_active"])
-
-        self.client.force_authenticate(user=self.user)
-
-        response = self.client.patch(
-            self.url,
-            {"name": "Unauthorized Change"},
-            format="json",
-        )
-
-        self.assertEqual(response.status_code, 403)
-
-        self.user.refresh_from_db()
-        self.assertEqual(self.user.name, "Original Name")
-
-    def test_patch_without_csrf_token_is_rejected(self):
-        client = APIClient(enforce_csrf_checks=True)
-        client.force_login(self.user)
-
-        response = client.patch(
-            self.url,
-            {"name": "Unauthorized Change"},
-            format="json",
-        )
-
-        self.assertEqual(response.status_code, 403)
-
-        self.user.refresh_from_db()
-        self.assertEqual(self.user.name, "Original Name")
-
-    def test_patch_with_valid_csrf_token_succeeds(self):
-        client = APIClient(enforce_csrf_checks=True)
-        client.force_login(self.user)
-
-        client.get("/api/auth/csrf/")
-
-        self.assertIn("csrftoken", client.cookies)
-
-        csrf_token = client.cookies["csrftoken"].value
-
-        response = client.patch(
-            self.url,
-            {"name": "CSRF Protected Update"},
-            format="json",
-            HTTP_X_CSRFTOKEN=csrf_token,
-        )
-
-        self.assertEqual(response.status_code, 200)
-
-        self.user.refresh_from_db()
-        self.assertEqual(
-            self.user.name,
-            "CSRF Protected Update",
-        )
-
-    def test_user_can_update_own_email(self):
-        self.client.force_authenticate(user=self.user)
-
-        response = self.client.patch(
-            self.url,
-            {
-                "email": "newowner@example.com"
-            },
-            format="json",
-        )
-
-        self.assertEqual(response.status_code, 200)
-
-        self.user.refresh_from_db()
-
-        self.assertEqual(
-            self.user.email,
-            "newowner@example.com"
-        )
-
-        self.assertEqual(
-            response.data["email"],
-            "newowner@example.com"
-        )
-
-    def test_duplicate_email_is_rejected(self):
-        User = get_user_model()
-
-        User.objects.create_user(
-            email="existing@example.com",
-            name="Existing User",
-            password="StrongTestPassword123!",
-            approval_status="approved",
-            is_active=True,
-        )
-
-        self.client.force_authenticate(user=self.user)
-
-        response = self.client.patch(
-            self.url,
-            {
-                "email": "existing@example.com"
-            },
-            format="json",
-        )
-
-        self.assertEqual(response.status_code, 400)
-        self.assertIn("email", response.data)
-
-        self.user.refresh_from_db()
-
-        self.assertEqual(
-            self.user.email,
-            "owner@example.com"
-        )
-
-    def test_invalid_email_is_rejected(self):
-        self.client.force_authenticate(user=self.user)
-
-        response = self.client.patch(
-            self.url,
-            {
-                "email": "invalid-email"
-            },
-            format="json",
-        )
-
-        self.assertEqual(response.status_code, 400)
-        self.assertIn("email", response.data)
-
-        self.user.refresh_from_db()
-
-        self.assertEqual(
-            self.user.email,
-            "owner@example.com"
-        )
 
 class StaffProfileTests(APITestCase):
 
@@ -3902,8 +3596,6 @@ class StaffPersonalInfoProtectionTests(APITestCase):
             kwargs={"user_id": cls.staff.id},
         )
 
-        cls.me_url = reverse("me")
-
     def test_superuser_cannot_edit_other_staff_personal_info(self):
         self.client.force_authenticate(user=self.superuser)
 
@@ -3963,40 +3655,6 @@ class StaffPersonalInfoProtectionTests(APITestCase):
         self.assertEqual(
             response.status_code,
             status.HTTP_405_METHOD_NOT_ALLOWED
-        )
-
-        self.staff.refresh_from_db()
-
-        self.assertEqual(self.staff.name, "Original Nurse")
-        self.assertEqual(self.staff.email, "nurse@example.com")
-
-    def test_department_admin_can_update_own_personal_info(self):
-        self.client.force_authenticate(user=self.department_admin)
-
-        response = self.client.patch(
-            self.me_url,
-            {
-                "name": "Sara Updated",
-                "email": "sara.updated@example.com",
-            },
-            format="json",
-        )
-
-        self.assertEqual(
-            response.status_code,
-            status.HTTP_200_OK
-        )
-
-        self.department_admin.refresh_from_db()
-
-        self.assertEqual(
-            self.department_admin.name,
-            "Sara Updated"
-        )
-
-        self.assertEqual(
-            self.department_admin.email,
-            "sara.updated@example.com"
         )
 
         self.staff.refresh_from_db()

@@ -231,19 +231,6 @@ class CurrentUserSerializer(StaffDetailsSerializer):
         ]
         read_only_fields = fields
 
-class UpdateProfileSerializer(serializers.ModelSerializer):
-    email = NormalizedEmailField(
-        max_length=255,
-        validators=[UniqueValidator(queryset=User.objects.all())],
-    )
-    class Meta:
-        model = User
-        fields = [
-            "name",
-            "email",
-            "avatar",
-        ]
-
 class AdminStaffEditSerializer(serializers.ModelSerializer):
     email = NormalizedEmailField(
         max_length=255,

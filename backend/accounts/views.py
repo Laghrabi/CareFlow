@@ -30,7 +30,6 @@ from .serializers import (
     RegisterSerializer,
     PendingRegistrationSerializer,
     UserProfileSerializer,
-    UpdateProfileSerializer,
     StaffListSerializer,
     AdminStaffListSerializer,
     AdminStaffEditSerializer,
@@ -184,26 +183,7 @@ class MeView(APIView):
             pk=request.user.pk
         )
 
-        serializer = CurrentUserSerializer(
-            user,
-            context={"request": request},
-        )
-
-        return Response(serializer.data)
-
-    def patch(self, request):
-        with transaction.atomic():
-            # Serialize profile writes with deletion so a stale instance cannot be saved.
-            user = User.objects.select_for_update().filter(pk=request.user.pk).first()
-            if not is_active_approved_user(user):
-                raise PermissionDenied()
-            serializer = UpdateProfileSerializer(user, data=request.data, partial=True)
-            serializer.is_valid(raise_exception=True)
-            _save_user(serializer)
-
-            user = _staff_details_queryset().get(pk=user.pk)
-            profile_serializer = CurrentUserSerializer(user, context={"request": request})
-            return Response(profile_serializer.data)
+        return Response(CurrentUserSerializer(user).data)
 
 @method_decorator(csrf_protect, name="dispatch")
 class RegisterView(APIView):
@@ -482,7 +462,7 @@ class RejectRegistrationView(APIView):
 
         with transaction.atomic():
 
-            user, department = _lock_registration_user(user_id)
+            user, _ = _lock_registration_user(user_id)
 
             if not request.user.is_superuser:
 

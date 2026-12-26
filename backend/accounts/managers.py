@@ -10,11 +10,11 @@ class UserManager(BaseUserManager):
     """
 
     def create_user(self, email, password=None, **extra_fields):
-        """
-        Create and save a user with a valid email address and name.
+        """Create a user with a nonblank email address and name.
 
-        Validate the required fields, normalize the email address,
-        hash the password, and create an inactive account by default.
+        Normalize the email and save through the manager's database alias.
+        The account defaults to inactive. A missing password creates an
+        unusable password.
         """
 
         if not isinstance(email, str) or not email.strip():

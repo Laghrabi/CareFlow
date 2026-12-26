@@ -5,6 +5,11 @@ from .managers import UserManager
 
 
 class User(AbstractUser):
+    """Represent an account identified by a unique email address.
+
+    Keep approval and activity separate. Optional registration references
+    record the requested department and profession before membership is granted.
+    """
     APPROVAL_CHOICES = [
         ("approved", "Approved"),
         ("pending", "Pending"),
@@ -54,4 +59,5 @@ class User(AbstractUser):
     objects = UserManager()
 
     def __str__(self):
+        """Return the account email address."""
         return self.email

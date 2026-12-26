@@ -61,8 +61,10 @@ def _staff_details_queryset():
     )
 
 def _save_user(serializer):
-    """
-    Save user information and handle duplicate email conflicts.
+    """Save user information and translate duplicate email conflicts.
+
+    Use an atomic block so a failed save rolls back before the database
+    error is translated. Propagate other integrity errors.
     """
     try:
         with transaction.atomic():
@@ -88,9 +90,18 @@ def _save_user(serializer):
 
 @method_decorator(csrf_protect, name="dispatch")
 class LoginView(APIView):
+    """Create sessions for active, approved accounts with valid credentials.
+
+    Allow public requests and require CSRF protection.
+    """
     permission_classes = [AllowAny]
 
     def post(self, request):
+        """Authenticate by email and start a Django session for an eligible account.
+
+        Check the password before returning approval or activity errors so an
+        unauthenticated caller cannot learn those states from an email alone.
+        """
         if not isinstance(request.data, dict):
             return Response(
                 {"error": "Invalid request data."},
@@ -164,9 +175,11 @@ class LoginView(APIView):
 
 @method_decorator(csrf_protect, name="dispatch")
 class LogoutView(APIView):
+    """End an authenticated user's session, including a revoked user's session."""
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
+        """Invalidate the current Django session."""
         logout(request)
 
         return Response(
@@ -176,9 +189,11 @@ class LogoutView(APIView):
 
 @method_decorator(csrf_protect, name="dispatch")
 class MeView(APIView):
+    """Expose the current active, approved user's account and memberships."""
     permission_classes = [IsApprovedUser]
 
     def get(self, request):
+        """Return the current user's profile, department roles, and Superuser flag."""
         user = _staff_details_queryset().get(
             pk=request.user.pk
         )
@@ -187,9 +202,15 @@ class MeView(APIView):
 
 @method_decorator(csrf_protect, name="dispatch")
 class RegisterView(APIView):
+    """Accept public registrations for administrator review with CSRF protection."""
     permission_classes = [AllowAny]
 
     def post(self, request):
+        """Validate and save an inactive registration in a transaction.
+
+        Notify the requested department's administrator when exactly one is
+        eligible. Skip notification when none qualifies or the lookup is ambiguous.
+        """
         serializer = RegisterSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         department = serializer.validated_data["requested_department"]
@@ -226,10 +247,12 @@ class RegisterView(APIView):
         )
 
 class PendingRegistrationsView(APIView):
+    """List pending applicants within the requesting administrator's review scope."""
 
     permission_classes = [IsApprovedUser]
 
     def get(self, request):
+        """Return all pending applicants for a Superuser or only managed departments."""
 
         pending_users = User.objects.filter(
             approval_status="pending"
@@ -267,9 +290,11 @@ class PendingRegistrationsView(APIView):
         )
 
 def _lock_registration_user(user_id):
-    """
-    Lock the requested department before locking
-    the registration user.
+    """Return the locked applicant and their requested department, if present.
+
+    Call inside a transaction. Lock the department before the applicant so
+    approval and rejection serialize on the same rows. Recheck the
+    applicant's department when taking the user lock.
     """
     registration = get_object_or_404(
         User,
@@ -293,9 +318,9 @@ def _lock_registration_user(user_id):
     return user, department
 
 def _lock_managed_departments(user):
-    """
-    Lock departments that grant administrative
-    authority to the requesting user.
+    """Lock and return IDs of the actor's managed departments in ID order.
+
+    Call inside a transaction before making scoped staff changes.
     """
     department_ids = _active_admin_memberships(user).values_list(
         "department_id", flat=True
@@ -309,7 +334,12 @@ def _lock_managed_departments(user):
     )
 
 def _locked_active_admin_memberships(user):
-    # Check membership again after taking the department locks.
+    """Return the actor's active Administrator memberships after locking departments.
+
+    Requery within the transaction so a concurrent administration transfer
+    cannot leave a stale permission decision.
+    """
+
     locked_ids = _lock_managed_departments(user)
     return _active_admin_memberships(user, department_id__in=locked_ids)
 
@@ -330,6 +360,12 @@ class ApproveRegistrationView(APIView):
     permission_classes = [IsApprovedUser]
 
     def post(self, request, user_id):
+        """Approve a pending Doctor or Nurse registration and activate the account.
+
+        Lock the requested department and applicant before rechecking scope and
+        eligibility. Create the membership and activate the account in one
+        transaction so either both changes succeed or neither does.
+        """
 
         if not request.user.is_superuser:
 
@@ -437,18 +473,21 @@ class ApproveRegistrationView(APIView):
 
 @method_decorator(csrf_protect, name="dispatch")
 class RejectRegistrationView(APIView):
-    """
-    Reject pending registration requests.
+    """Reject pending registrations by deleting the applicant account.
 
-    Superusers can reject registrations across departments.
-
-    Department Administrators can reject registrations only
-    for active departments they manage.
+    Superusers may reject across departments. Department Administrators
+    may reject only within active departments they manage.
     """
 
     permission_classes = [IsApprovedUser]
 
     def post(self, request, user_id):
+        """Delete a pending applicant after rechecking scope under the row locks.
+
+        Use the same lock order as approval to prevent the two decisions from
+        racing. Return a conflict when protected relationships prevent deletion
+        and return the original applicant ID on success.
+        """
 
         if not request.user.is_superuser:
 
@@ -521,6 +560,7 @@ class StaffProfileView(APIView):
     permission_classes = [IsApprovedUser]
 
     def get(self, request, user_id):
+        """Return an approved user's profile subject to inactive-staff visibility."""
         if can_view_inactive_staff(request.user):
             user = get_object_or_404(
                 _staff_details_queryset(),
@@ -558,6 +598,7 @@ class StaffListView(APIView):
     permission_classes = [IsApprovedUser]
 
     def get(self, request):
+        """Return directory entries and include action flags for eligible administrators."""
         can_view_inactive = can_view_inactive_staff(request.user)
         users = (
             _staff_details_queryset().filter(approval_status="approved").order_by("id")
@@ -589,9 +630,20 @@ class StaffListView(APIView):
 
 @method_decorator(csrf_protect, name="dispatch")
 class AdminStaffDetailView(APIView):
+    """Edit approved staff names and emails or delete eligible staff accounts.
+
+    Superusers and scoped Department Administrators may edit. Only
+    Superusers may delete, subject to role and relationship protections.
+    """
     permission_classes = [IsApprovedUser]
 
     def patch(self, request, user_id):
+        """Validate and save an authorized name or email change.
+
+        Lock managed departments and the actor and target accounts before
+        rechecking access. This keeps concurrent role changes, account writes,
+        and deletion from invalidating the decision before the update.
+        """
         actor_id = request.user.pk
         if actor_id == user_id or not can_view_inactive_staff(request.user):
             raise PermissionDenied("You cannot edit this staff account.")
@@ -634,6 +686,12 @@ class AdminStaffDetailView(APIView):
 
 
     def delete(self, request, user_id):
+        """Delete an approved account after rechecking access under row locks.
+
+        Reject self-deletion, protected roles, and protected references. Report
+        concurrent foreign-key conflicts and schedule WebSocket disconnection
+        through the deletion transaction.
+        """
         _require_staff_deletion_access(request.user, user_id)
         try:
             with transaction.atomic():
@@ -666,8 +724,12 @@ class AdminStaffDetailView(APIView):
 
 
 def _lock_staff_mutation_users(actor_id, target_id):
-    # Keep primary-key order across both operations. The actor's lock must
-    # allow foreign-key checks while another transaction holds the target.
+    """Return existing actor and target accounts locked in primary-key order.
+
+    Call inside a transaction. A consistent order limits deadlocks between
+    staff mutations. The weaker actor lock lets concurrent foreign-key
+    checks reference that account while the target stays locked.
+    """
     users = {}
     for user_id in sorted((actor_id, target_id)):
         user = User.objects.select_for_update(no_key=user_id == actor_id).filter(pk=user_id).first()
@@ -677,15 +739,18 @@ def _lock_staff_mutation_users(actor_id, target_id):
 
 
 def _require_staff_deletion_access(actor, user_id):
+    """Raise PermissionDenied unless the actor may delete another account."""
     if not can_delete_staff_accounts(actor) or actor.pk == user_id:
         raise PermissionDenied("You cannot delete this staff account.")
 
 
 def _deletion_blocker(code, message):
+    """Return the structured reason an account cannot be deleted."""
     return {"eligible": False, "code": code, "message": message}
 
 
 def _staff_deletion_role_blocker(user):
+    """Return the deletion blocker for a Superuser or Department Administrator."""
     if user.is_superuser:
         return _deletion_blocker("superuser", "Superuser accounts cannot be deleted.")
     if user.departmentmembership_set.filter(role__name="Administrator").exists():
@@ -697,6 +762,7 @@ def _staff_deletion_role_blocker(user):
 
 
 def _staff_protected_reference(error):
+    """Return a deletion blocker from a protected or restricted relationship error."""
     references = (
         error.protected_objects if isinstance(error, ProtectedError)
         else error.restricted_objects
@@ -717,9 +783,15 @@ def _staff_protected_reference(error):
 
 
 class AdminStaffDeletionEligibilityView(APIView):
+    """Preview deletion eligibility for authorized Superusers without deleting data."""
     permission_classes = [IsApprovedUser]
 
     def get(self, request, user_id):
+        """Check an approved account for protected roles and related records.
+
+        Return the current eligibility and reason. The deletion endpoint
+        rechecks both because relationships may change after this preview.
+        """
         _require_staff_deletion_access(request.user, user_id)
         user = get_object_or_404(User, pk=user_id, approval_status="approved")
         blocker = _staff_deletion_role_blocker(user)
@@ -749,6 +821,12 @@ class DeactivateStaffView(APIView):
     permission_classes = [IsApprovedUser]
 
     def post(self, request, user_id):
+        """Disable an approved account after checking scope and role protections.
+
+        Lock managed departments and the target before updating activity.
+        Reject requests that would disable the caller, a Department
+        Administrator, or an already inactive account.
+        """
 
         if request.user.id == user_id:
             return Response(
@@ -838,6 +916,11 @@ class ActivateStaffView(APIView):
     permission_classes = [IsApprovedUser]
 
     def post(self, request, user_id):
+        """Reactivate an inactive, approved account.
+
+        Recheck the administrator's access under department locks and lock the
+        target before changing its activity flag.
+        """
 
         with transaction.atomic():
 
@@ -876,6 +959,7 @@ class ActivateStaffView(APIView):
 
 @require_GET
 def generate_token(request):
+    """Return the current CSRF token and let middleware issue the CSRF cookie."""
     csrf_token = get_token(request)
 
     return JsonResponse({"csrf_token": csrf_token})

@@ -33,9 +33,10 @@ from workflow.models import Task
 from collaboration.services.events import handle_event
 
 def _save_department(serializer):
-    """
-    Save a department and convert duplicate name constraint
-    violations into API validation errors.
+    """Save a department and translate uniqueness conflicts into name errors.
+
+    Use an atomic block to roll back the failed save before handling the
+    constraint violation. Propagate unrelated integrity errors.
     """
 
     try:
@@ -64,6 +65,7 @@ def _save_department(serializer):
         raise
 
 def _department_queryset():
+    """Return departments with Administrator memberships prefetched."""
     administrator_memberships = (
         DepartmentMembership.objects.filter(
             role__name="Administrator"
@@ -92,6 +94,7 @@ class DepartmentListCreateView(APIView):
     permission_classes = [IsApprovedUser]
 
     def get_permissions(self):
+        """Allow public GET requests and use the approval gate for other methods."""
 
         if self.request.method == "GET":
             return [AllowAny()]
@@ -99,6 +102,7 @@ class DepartmentListCreateView(APIView):
         return super().get_permissions()
 
     def get(self, request):
+        """Return public department data or administrative details for approved users."""
 
         if is_active_approved_user(request.user):
             departments = _department_queryset().order_by("id")
@@ -114,6 +118,11 @@ class DepartmentListCreateView(APIView):
         )
 
     def post(self, request):
+        """Create a department and appoint its Administrator in one transaction.
+
+        Require a Superuser or an Administrator of an active department, then
+        record the department creation notification for the appointee.
+        """
 
         if not request.user.is_superuser:
 
@@ -149,6 +158,7 @@ class DepartmentDetailView(APIView):
     permission_classes = [IsApprovedUser]
 
     def get(self, request, department_id):
+        """Return department details with the current Administrator."""
         department = get_object_or_404(
             _department_queryset(),
             id=department_id,
@@ -163,18 +173,16 @@ class DepartmentDetailView(APIView):
 
 @method_decorator(csrf_protect, name="dispatch")
 class DepartmentMembershipListCreateView(APIView):
-    """
-    List and create department memberships.
+    """List department memberships and add clinical staff to active departments.
 
-    Approved users can view memberships.
-
-    Superusers can create memberships, but each department
-    can have only one Administrator.
+    Active, approved users may list memberships subject to visibility rules.
+    Superusers and administrators of the target department may add staff.
     """
 
     permission_classes = [IsApprovedUser]
 
     def get(self, request):
+        """Return visible memberships, optionally filtered by a positive department ID."""
 
         memberships = DepartmentMembership.objects.select_related(
             "user",
@@ -218,6 +226,12 @@ class DepartmentMembershipListCreateView(APIView):
         )
 
     def post(self, request):
+        """Add active, approved clinical staff to an active department.
+
+        Lock the department before checking management access, then lock the
+        candidate before checking eligibility and duplicate membership. Assign
+        the registered clinical role and record the notification atomically.
+        """
 
         if not request.user.is_superuser:
 
@@ -333,20 +347,21 @@ class DepartmentMembershipListCreateView(APIView):
 
 @method_decorator(csrf_protect, name="dispatch")
 class DepartmentMembershipDetailView(APIView):
-    """
-    Manage department membership role updates and deletion.
+    """Remove memberships from active departments within the actor's management scope.
 
-    Superusers can change roles across all departments.
-
-    Department administrators can change roles only within
-    departments they manage.
-
-    Each department must have exactly one Administrator.
+    Superusers may act across departments. Protect the last Administrator
+    and memberships needed for unfinished task responsibilities.
     """
 
     permission_classes = [IsApprovedUser]
 
     def delete(self, request, membership_id):
+        """Remove the membership and record a notification in one transaction.
+
+        Lock the department and re-fetch the locked membership before checking
+        scope and department safeguards. Reject removal if it would leave the
+        department without an Administrator or disrupt unfinished work.
+        """
 
         if not request.user.is_superuser:
 
@@ -449,9 +464,11 @@ class DepartmentMembershipDetailView(APIView):
 
 @method_decorator(csrf_protect, name="dispatch")
 class RoleListView(APIView):
+    """Expose the predefined clinical roles available for public registration."""
     permission_classes = [AllowAny]
 
     def get(self, request):
+        """Return the Nurse and Doctor roles in ID order."""
         roles = Role.objects.filter(
             name__in=["Nurse", "Doctor"]
         ).order_by("id")
@@ -465,22 +482,23 @@ class RoleListView(APIView):
 
 @method_decorator(csrf_protect, name="dispatch")
 class TransferDepartmentAdministratorView(APIView):
-    """
-    Transfer department administration to another staff member.
+    """Transfer administration of an active department to an eligible account.
 
-    Only the superuser or the current Department Administrator
-    can perform this operation.
-
-    The previous Administrator keeps their department membership
-    and returns to their original Nurse or Doctor role.
-
-    A superuser without a clinical profession has their temporary
-    department membership removed.
+    Only a Superuser or the department's current Administrator may act.
+    Restore the previous Administrator's clinical role when available.
+    Remove a nonclinical Superuser's membership only if unfinished work permits.
     """
 
     permission_classes = [IsApprovedUser]
 
     def post(self, request, department_id):
+        """Transfer administration and record both notifications atomically.
+
+        Lock the department, successor, and relevant memberships before changing
+        roles. Recheck successor eligibility and require exactly one current
+        Administrator. Preserve unfinished task responsibilities and update the
+        department timestamp after the transfer.
+        """
 
         with transaction.atomic():
 

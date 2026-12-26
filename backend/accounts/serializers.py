@@ -51,6 +51,7 @@ class NormalizedEmailField(serializers.EmailField):
         return User.objects.normalize_email(email.strip())
 
 class RegisterSerializer(serializers.ModelSerializer):
+    """Validate public registration details and prepare a pending account."""
     email = NormalizedEmailField(
         max_length=255,
         validators=[UniqueValidator(queryset=User.objects.all())],
@@ -68,6 +69,7 @@ class RegisterSerializer(serializers.ModelSerializer):
     )
 
     class Meta:
+        """Define the accepted public registration fields."""
         model = User
         fields = [
             "name",
@@ -115,6 +117,7 @@ class RegisterSerializer(serializers.ModelSerializer):
         return value
 
     def validate_requested_role(self, value):
+        """Restrict public registration to the Nurse and Doctor roles."""
         if value.name not in ("Nurse", "Doctor"):
             raise serializers.ValidationError(
                 "This role is not available for public registration."
@@ -124,6 +127,7 @@ class RegisterSerializer(serializers.ModelSerializer):
 
 
 class PendingRegistrationSerializer(serializers.ModelSerializer):
+    """Expose registration review details, including the requested role and department."""
     requested_department_name = serializers.CharField(
         source="requested_department.name",
         read_only=True,
@@ -137,6 +141,7 @@ class PendingRegistrationSerializer(serializers.ModelSerializer):
     )
 
     class Meta:
+        """Define the read-only registration review payload."""
         model = User
         fields = [
             "id",
@@ -153,7 +158,9 @@ class PendingRegistrationSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 class UserProfileSerializer(serializers.ModelSerializer):
+    """Expose core read-only account fields for staff profiles."""
     class Meta:
+        """Define the fields shared by staff and current-user profiles."""
         model = User
         fields = [
             "id",
@@ -167,6 +174,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
 class DepartmentMembershipSummarySerializer(
     serializers.ModelSerializer
 ):
+    """Expose a member's department activity and department-specific role."""
     department_id = serializers.IntegerField(read_only=True)
 
     department_name = serializers.CharField(
@@ -187,6 +195,7 @@ class DepartmentMembershipSummarySerializer(
     )
 
     class Meta:
+        """Define the read-only membership summary fields."""
         model = DepartmentMembership
         fields = [
             "department_id",
@@ -198,6 +207,7 @@ class DepartmentMembershipSummarySerializer(
         read_only_fields = fields
 
 class StaffDetailsSerializer(UserProfileSerializer):
+    """Extend staff profiles with profession, administrator status, and memberships."""
     profession = serializers.CharField(
         source="requested_role.name",
         read_only=True,
@@ -213,6 +223,7 @@ class StaffDetailsSerializer(UserProfileSerializer):
     )
 
     class Meta(UserProfileSerializer.Meta):
+        """Add membership and account status details to the core profile."""
         fields = UserProfileSerializer.Meta.fields + [
             "is_active",
             "profession",
@@ -222,26 +233,32 @@ class StaffDetailsSerializer(UserProfileSerializer):
         read_only_fields = fields
 
     def get_is_department_admin(self, obj):
+        """Check whether the staff member administers an active department."""
         return _has_active_admin_role(obj)
 
 class CurrentUserSerializer(StaffDetailsSerializer):
+    """Extend the staff profile with the caller's Superuser flag."""
     class Meta(StaffDetailsSerializer.Meta):
+        """Add the Superuser flag to the read-only current-user response."""
         fields = StaffDetailsSerializer.Meta.fields + [
             "is_superuser",
         ]
         read_only_fields = fields
 
 class AdminStaffEditSerializer(serializers.ModelSerializer):
+    """Validate administrative updates to another user's name or email."""
     email = NormalizedEmailField(
         max_length=255,
         validators=[UniqueValidator(queryset=User.objects.all())],
     )
 
     class Meta:
+        """Limit editable account fields to name and email."""
         model = User
         fields = ["name", "email"]
 
     def validate(self, attrs):
+        """Reject unknown fields and requests with no editable values."""
         if self.initial_data.keys() - self.fields.keys():
             raise serializers.ValidationError("Only name and email can be edited.")
         if not attrs:
@@ -249,6 +266,7 @@ class AdminStaffEditSerializer(serializers.ModelSerializer):
         return attrs
 
     def update(self, instance, validated_data):
+        """Persist only the supplied name and email fields."""
         instance.name = validated_data.get("name", instance.name)
         instance.email = validated_data.get("email", instance.email)
         instance.save(update_fields=validated_data.keys())
@@ -269,6 +287,7 @@ class StaffListSerializer(serializers.ModelSerializer):
     is_department_admin = serializers.SerializerMethodField()
 
     class Meta:
+        """Define the read-only directory payload."""
         model = User
         fields = [
             "id",
@@ -282,6 +301,7 @@ class StaffListSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
     def get_is_department_admin(self, obj):
+        """Check whether the staff member administers an active department."""
         return _has_active_admin_role(obj)
 
 class AdminStaffListSerializer(StaffListSerializer):
@@ -297,6 +317,7 @@ class AdminStaffListSerializer(StaffListSerializer):
     can_be_department_admin = serializers.SerializerMethodField()
 
     class Meta:
+        """Add administrative action and eligibility flags to the directory payload."""
         model = User
         fields = StaffListSerializer.Meta.fields + [
             "can_edit",
@@ -308,9 +329,11 @@ class AdminStaffListSerializer(StaffListSerializer):
         read_only_fields = fields
 
     def get_can_be_department_admin(self, obj):
+        """Check whether the staff member is eligible for an Administrator appointment."""
         return can_be_department_admin(obj)
 
     def get_can_request_delete(self, obj):
+        """Check whether the caller may request a deletion eligibility check."""
         request = self.context.get("request")
         return (
             request is not None
@@ -320,12 +343,14 @@ class AdminStaffListSerializer(StaffListSerializer):
         )
 
     def get_can_edit(self, obj):
+        """Determine whether the caller may edit this staff member."""
         request = self.context.get("request")
         return request is not None and can_edit_staff(
             request.user, obj, self.context.get("managed_department_ids", set())
         )
 
     def get_can_activate(self, obj):
+        """Check whether the directory caller can activate this approved inactive account."""
         return (
             self.context.get("admin_directory_access", False)
             and obj.approval_status == "approved"
@@ -333,6 +358,11 @@ class AdminStaffListSerializer(StaffListSerializer):
         )
 
     def get_can_deactivate(self, obj):
+        """Check whether the caller can deactivate this active, approved account.
+
+        Exclude the caller and Department Administrators. Require shared
+        management scope unless the caller is a Superuser.
+        """
         request = self.context.get("request")
 
         if (

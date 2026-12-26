@@ -1,3 +1,5 @@
+"""Route authentication, registration review, and staff administration."""
+
 from django.urls import path
 
 from .views import (

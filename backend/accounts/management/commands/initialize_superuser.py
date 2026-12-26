@@ -8,18 +8,25 @@ from django.db import IntegrityError, connection, transaction
 
 
 class Command(BaseCommand):
+    """Bootstrap the initial Superuser for an empty CareFlow database."""
     help = "Create the initial CareFlow Superuser on an empty database."
 
     def handle(self, *args, **options):
+        """Create the initial Superuser from validated environment credentials.
+
+        Take a transaction-scoped PostgreSQL advisory lock so concurrent
+        initializers cannot both observe an empty user table. Preserve an
+        existing usable Superuser. Raise CommandError if users exist without
+        one or if bootstrap credentials are missing or invalid.
+        """
         User = get_user_model()
 
         try:
             with transaction.atomic():
-                # A row lock cannot serialize startup while the user table is empty.
                 with connection.cursor() as cursor:
                     cursor.execute(
                         "SELECT pg_advisory_xact_lock(%s, %s)",
-                        [0x43415245, 0x53555052],  # CARE / SUPR
+                        [0x43415245, 0x53555052],
                     )
 
                 superusers = User.objects.filter(

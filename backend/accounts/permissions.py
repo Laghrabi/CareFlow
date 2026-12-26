@@ -20,13 +20,16 @@ def is_active_approved_user(user):
 
 
 class IsApprovedUser(BasePermission):
+    """Limit DRF views to authenticated, active, approved accounts."""
     def has_permission(self, request, view):
+        """Check whether the request user meets the account access requirements."""
         return is_active_approved_user(request.user)
 
 
 def _valid_department_id(department):
-    """
-    Accept a saved Department object or a positive integer ID.
+    """Return a positive integer department ID or None for invalid input.
+
+    Accept a department instance or an integer ID. Reject boolean values.
     """
 
     department_id = getattr(department, "pk", department)
@@ -67,6 +70,12 @@ def can_manage_department(user, department_id):
     return _active_admin_memberships(user, department_id=department_id).exists()
 
 def can_edit_staff(actor, target, managed_department_ids):
+    """Check whether an active, approved actor may edit another approved account.
+
+    Superusers may edit across departments. Other administrators must share
+    a managed department with the target and may not edit Superusers or
+    users holding any Administrator membership.
+    """
     if (
         not is_active_approved_user(actor)
         or actor.pk == target.pk
@@ -92,6 +101,7 @@ def can_edit_staff(actor, target, managed_department_ids):
 
 
 def can_delete_staff_accounts(user):
+    """Check whether the actor is an active, approved Superuser."""
     return is_active_approved_user(user) and user.is_superuser
 
 
@@ -296,6 +306,7 @@ def can_create_case(user, department):
 
 
 def _can_manage_open_case(user, case):
+    """Check whether the user can participate in the lead department of an open case."""
     return (
         case is not None
         and case.status == case.Status.OPEN
@@ -460,6 +471,11 @@ def can_assign_blocker_resolution_task(
     )
 
 def can_resolve_blocker(user, blocker):
+    """Check whether the eligible current assignee may resolve an open blocker.
+
+    Require the task to be blocked and the assignee to remain eligible
+    in the assigned department.
+    """
 
     if blocker is None:
         return False
@@ -507,10 +523,10 @@ def can_exceptionally_reassign_task(
     new_department,
     reason
 ):
-    """
-    Check whether a Department Administrator can exceptionally
-    reassign an unfinished task whose current assignee is
-    deactivated or no longer belongs to the assigned department.
+    """Check whether a department Administrator may recover an unfinished assignment.
+
+    Require an inactive or detached current assignee, a nonblank reason,
+    and a different eligible assignee in the destination department.
     """
 
     if not _is_active_task(task):
@@ -540,10 +556,10 @@ def can_exceptionally_reassign_task(
     return new_assignee.pk != task.current_assignee_id
 
 def can_exceptionally_cancel_task(user, task, reason):
-    """
-    Check whether an Administrator can exceptionally
-    cancel an unfinished task whose original assigner
-    is deactivated or has lost relevant membership.
+    """Check whether an Administrator may cancel an unfinished task during recovery.
+
+    Require management of the original assigner's department, an inactive
+    or detached original assigner, a nonblank reason, and no open blockers.
     """
 
     if not _is_active_task(task):

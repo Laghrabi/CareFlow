@@ -13,6 +13,11 @@ _INELIGIBLE_ADMINISTRATOR = "The administrator must be an active, approved user.
 
 
 def _administrator_validation_error(user):
+    """Return an eligibility error or None for a department Administrator candidate.
+
+    Require an active, approved account and a registered clinical profession
+    unless the candidate is a Superuser.
+    """
     if not user.is_active or user.approval_status != "approved":
         return _INELIGIBLE_ADMINISTRATOR
 
@@ -51,7 +56,9 @@ def _validate_department_name(value):
     return value
 
 class PublicDepartmentSerializer(serializers.ModelSerializer):
+    """Expose basic department information for public consumers such as registration."""
     class Meta:
+        """Declare public fields and keep lifecycle flags read-only."""
         model = Department
 
         fields = [
@@ -70,9 +77,11 @@ class PublicDepartmentSerializer(serializers.ModelSerializer):
 
 
 class DepartmentSerializer(PublicDepartmentSerializer):
+    """Add timestamps and current Administrator details to department responses."""
     administrator = serializers.SerializerMethodField()
 
     class Meta(PublicDepartmentSerializer.Meta):
+        """Declare the read-only department detail payload."""
         fields = PublicDepartmentSerializer.Meta.fields + [
             "created_at",
             "updated_at",
@@ -90,6 +99,10 @@ class DepartmentSerializer(PublicDepartmentSerializer):
         )
 
     def get_administrator(self, obj):
+        """Return the first Administrator's public details, or None if absent.
+
+        Use prefetched memberships when provided and query the department otherwise.
+        """
         memberships = getattr(
             obj,
             "administrator_memberships",
@@ -116,6 +129,7 @@ class DepartmentSerializer(PublicDepartmentSerializer):
         }
 
 class DepartmentCreateSerializer(serializers.ModelSerializer):
+    """Validate a new department and appoint an eligible Administrator."""
     administrator = serializers.PrimaryKeyRelatedField(
         queryset=User.objects.all(),
         write_only=True,
@@ -123,20 +137,28 @@ class DepartmentCreateSerializer(serializers.ModelSerializer):
     )
 
     class Meta:
+        """Add the write-only Administrator selection to department creation."""
         model = Department
         fields = PublicDepartmentSerializer.Meta.fields + ["administrator"]
         read_only_fields = PublicDepartmentSerializer.Meta.read_only_fields.copy()
 
     def validate_name(self, value):
+        """Return a trimmed department name after checking case-insensitive uniqueness."""
         return _validate_department_name(value)
 
     def validate_administrator(self, value):
+        """Reject a candidate who cannot administer the department."""
         error = _administrator_validation_error(value)
         if error is not None:
             raise serializers.ValidationError(error)
         return value
 
     def create(self, validated_data):
+        """Create the department and its Administrator membership atomically.
+
+        Lock and revalidate the appointee before saving so a concurrent account
+        change cannot leave the new department with an ineligible Administrator.
+        """
         administrator = validated_data.pop("administrator")
 
         with transaction.atomic():
@@ -207,6 +229,7 @@ class DepartmentMembershipSerializer(serializers.ModelSerializer):
     )
 
     class Meta:
+        """Expose membership details and keep the assigned role read-only."""
         model = DepartmentMembership
 
         fields = [
@@ -232,6 +255,7 @@ class DepartmentMembershipSerializer(serializers.ModelSerializer):
         ]
 
     def validate(self, attrs):
+        """Reject a client-supplied role because the server assigns it."""
 
         if "role" in self.initial_data:
             raise serializers.ValidationError({
@@ -243,7 +267,9 @@ class DepartmentMembershipSerializer(serializers.ModelSerializer):
         return attrs
 
 class RoleSerializer(serializers.ModelSerializer):
+    """Serialize the identifier, name, and description of a role."""
     class Meta:
+        """Define the fields returned by the public role list."""
         model = Role
         fields = [
             "id",
@@ -254,6 +280,7 @@ class RoleSerializer(serializers.ModelSerializer):
 
 
 class TransferDepartmentAdministratorSerializer(serializers.Serializer):
+    """Validate the user selected to receive department administration."""
     new_administrator = serializers.PrimaryKeyRelatedField(
         queryset=User.objects.all(),
         required=True,

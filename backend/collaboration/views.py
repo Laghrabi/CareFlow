@@ -51,7 +51,7 @@ class NotificationListAPIView(APIView):
     permission_classes = [IsAuthenticated, IsApprovedUser]
     
     def get(self, request):
-        notification = Notification.objects.filter(recipient= request.user)
+        notification = Notification.objects.filter(recipient=request.user).order_by("-created_at", "-pk")
         data = NotificationSerializer(notification, many=True)
         return Response({"notifications" : data.data})
 

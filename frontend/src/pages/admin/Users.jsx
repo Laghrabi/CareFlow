@@ -106,9 +106,18 @@ function Users() {
     }, [refreshVersion]);
 
     useEffect(() => {
+        if (!canViewAnalytics) {
+            setCanViewPending(false);
+            setPendingStaff([]);
+            setIsPendingModalOpen(false);
+            setPendingError(null);
+            setPendingLoading(false);
+            return;
+        }
+
         let ignore = false;
 
-        /** Load pending registrations and hide their controls if the API denies access. */
+        /** Load pending registrations after the profile indicates administrator access. */
         async function loadPendingStaff() {
             try {
                 const data = await getPendingStaff();
@@ -137,12 +146,13 @@ function Users() {
             }
         }
 
+        setPendingLoading(true);
         loadPendingStaff();
 
         return () => {
             ignore = true;
         };
-    }, [refreshVersion]);
+    }, [canViewAnalytics, refreshVersion]);
 
     useEffect(() => {
         if (!canViewAnalytics) {

@@ -177,8 +177,6 @@ function RightPanel({ onLogin }) {
           <Link to="/privacy">Privacy Policy</Link>
           <span aria-hidden="true">•</span>
           <Link to="/terms">Terms of Service</Link>
-          <span aria-hidden="true">•</span>
-          <a href="/status/">System Status</a>
         </div>
       </footer>
     </section>

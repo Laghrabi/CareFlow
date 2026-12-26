@@ -1,0 +1,35 @@
+.cf-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--cf-muted);
+}
+
+.cf-pagination span {
+  margin-right: auto;
+}
+
+.cf-pagination button {
+  min-width: 36px;
+  min-height: 36px;
+}
+
+.cf-pagination button[aria-current] {
+  background: var(--cf-primary);
+  color: white;
+}
+
+.cf-pagination button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+@media (max-width: 600px) {
+  .cf-pagination span {
+    width: 100%;
+    text-align: center;
+  }
+}

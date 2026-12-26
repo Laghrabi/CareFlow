@@ -284,18 +284,6 @@
   flex-shrink: 0;
 }
 
-.cf-system-status {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 8px 12px;
-  border-radius: 25px;
-  background: var(--cf-surface-low);
-  font-size: 12px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
 .cf-status-dot {
   width: 8px;
   height: 8px;
@@ -816,10 +804,6 @@
     top: calc(100% + 8px);
     right: 16px;
     width: min(300px, calc(100% - 32px));
-  }
-
-  .cf-system-status {
-    display: none;
   }
 
   .cf-profile {

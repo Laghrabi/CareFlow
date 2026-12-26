@@ -84,6 +84,9 @@
 }
 
 .cf-dashboard .material-symbols-outlined {
+  /* Keep fallback ligature text inside the icon while the font loads. */
+  width: 1em;
+  overflow: clip;
   font-family: "Material Symbols Outlined";
   font-weight: normal;
   font-style: normal;

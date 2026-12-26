@@ -185,6 +185,8 @@ export default function MyTasks() {
               </span>
 
               <input
+                id="tasks-search"
+                name="tasks-search"
                 type="search"
                 placeholder="Search by task name, case ID, or keyword..."
                 aria-label="Search tasks"
@@ -193,7 +195,7 @@ export default function MyTasks() {
               />
             </div>
 
-            <select aria-label="Filter by status" value={status}
+            <select id="tasks-status" name="tasks-status" aria-label="Filter by status" value={status}
               onChange={(event) => setStatus(event.target.value)}>
               <option value="unfinished">Unfinished tasks</option>
               <option value="">All tasks</option>

@@ -6,6 +6,11 @@ import {
 } from "./auth";
 
 
+/**
+ * Fetch and validate details for a single department.
+ * @param {number} departmentId Department ID expected in the response.
+ * @returns {Promise<object>} The validated department details.
+ */
 export async function getDepartmentDetails(departmentId) {
     const response = await fetch(
         `/api/auth/departments/${departmentId}/`,
@@ -35,6 +40,12 @@ export async function getDepartmentDetails(departmentId) {
     return data;
 }
 
+/**
+ * Fetch and validate the membership list for the requested department.
+ * @param {number} departmentId Department ID expected on each membership.
+ * @param {AbortSignal} [signal] Signal for canceling the request.
+ * @returns {Promise<object[]>} The validated membership list.
+ */
 export async function getDepartmentMemberships(
     departmentId,
     signal
@@ -74,6 +85,12 @@ export async function getDepartmentMemberships(
     return data;
 }
 
+/**
+ * Create a department and appoint its initial administrator.
+ * @param {string} name Department name.
+ * @param {string} description Department description.
+ * @param {number|string} administratorId Selected administrator's user ID.
+ */
 export function createDepartment(name, description, administratorId) {
     return postAuth("/api/auth/departments/", {
         name,
@@ -82,6 +99,11 @@ export function createDepartment(name, description, administratorId) {
     });
 }
 
+/**
+ * Request membership for the selected user and let the backend assign the clinical role.
+ * @param {number} departmentId Target department ID.
+ * @param {number} userId Staff user ID.
+ */
 export function addDepartmentMember(departmentId, userId) {
   return postAuth("/api/auth/memberships/", {
       user: userId,
@@ -89,6 +111,10 @@ export function addDepartmentMember(departmentId, userId) {
   });
 }
 
+/**
+ * Delete the membership by ID and return null for HTTP 204.
+ * If the connection drops, report that the operation may have succeeded.
+ */
 export async function removeDepartmentMember(membershipId) {
     const csrfToken = await getCsrfToken();
 
@@ -119,6 +145,11 @@ export async function removeDepartmentMember(membershipId) {
     return readResponse(response);
   }
 
+/**
+ * Request transfer of a department's administrator role to the selected user.
+ * @param {number} departmentId Target department ID.
+ * @param {number|string} newAdministratorId Replacement administrator's user ID.
+ */
 export function transferDepartmentAdministrator(
     departmentId,
     newAdministratorId

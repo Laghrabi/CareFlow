@@ -26,6 +26,7 @@ import "../../styles/Common.css";
 import "../../styles/Dashboard.css";
 import "../../styles/Departments.css";
 
+/** Return up to two initials for a department lead without an avatar. */
 function getInitials(name) {
     return name
         .trim()
@@ -35,6 +36,7 @@ function getInitials(name) {
         .join("");
 }
 
+/** Check whether the current profile should see administrator-level controls. */
 function hasAdministratorAccess(user) {
     return (
         user?.is_active === true &&
@@ -45,6 +47,10 @@ function hasAdministratorAccess(user) {
     );
 }
 
+/**
+ * Check whether to show actions for an active department.
+ * Allow active superusers and administrators with an active membership in that department.
+ */
 function canManageDepartment(user, department) {
     if (!user?.is_active || !department.is_active) {
         return false;
@@ -62,6 +68,10 @@ function canManageDepartment(user, department) {
     ) === true;
 }
 
+/**
+ * Check whether to request department statistics for this profile.
+ * Active administrators have broad access, while clinical staff are scoped to active memberships.
+ */
 function canViewDepartmentStats(user, department) {
     if (!user?.is_active) {
         return false;
@@ -80,6 +90,11 @@ function canViewDepartmentStats(user, department) {
         ) === true;
 }
 
+/**
+ * Render the department directory, authorized statistics, and management dialogs.
+ * Search and sort the directory before pagination, while evaluating action-column visibility across the full directory.
+ * Profile checks gate the interface. The backend authorizes requests independently.
+ */
 function Departments() {
     const [departments, setDepartments] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -134,6 +149,10 @@ function Departments() {
     useEffect(() => {
         let ignore = false;
 
+        /**
+         * Load the directory and refresh the profile after a management operation.
+         * Update the department shown in an open staff dialog when it remains in the directory.
+         */
         async function loadDepartments() {
             try {
                 const [data, user] = await Promise.all([
@@ -201,6 +220,7 @@ function Departments() {
 
         let ignore = false;
 
+        /** Load the department summary and distinguish denied access from retryable errors. */
         async function loadSummary() {
             try {
                 const data = await getDepartmentsAnalytics();
@@ -244,6 +264,7 @@ function Departments() {
                 canViewDepartmentStats(currentUser, department)
         );
 
+        /** Load statistics for a department selected by the page's visibility rules. */
         async function loadDepartmentStats(departmentId) {
             try {
                 const data = await getDepartmentAnalytics(departmentId);
@@ -358,6 +379,10 @@ function Departments() {
         );
     }
 
+    /**
+     * Load eligible administrator candidates before opening the creation form.
+     * Ignore concurrent modal requests and responses invalidated by a refresh.
+     */
     async function openCreateModal() {
         if (
             !canCreateDepartment ||
@@ -408,6 +433,7 @@ function Departments() {
         }
     }
 
+    /** Close the creation form, clear its candidates, and restore focus to its trigger. */
     function closeCreateModal() {
         setIsCreateModalOpen(false);
         setEligibleLeads([]);
@@ -422,6 +448,10 @@ function Departments() {
         refreshDepartments();
     }
 
+    /**
+     * Fetch current department details before opening staff management or transfer.
+     * Recheck action visibility against the returned department and ignore stale responses.
+     */
     async function openDepartmentAction(selectedDepartment, mode) {
         const departmentId = selectedDepartment.id;
 
@@ -476,6 +506,7 @@ function Departments() {
         }
     }
 
+    /** Close the management dialog and restore focus to the department action trigger. */
     function closeDepartmentAction() {
         const departmentId = departmentAction?.department.id;
 
@@ -491,6 +522,7 @@ function Departments() {
         refreshDepartments();
     }
 
+    /** Refresh the directory and statistics after a membership change while keeping the staff dialog open. */
     function handleMembershipChanged(message) {
         setSuccessMessage(message);
 
@@ -507,6 +539,10 @@ function Departments() {
         setRefreshVersion((previous) => previous + 1);
     }
 
+    /**
+     * Reload the directory, profile, and statistics after a department mutation.
+     * Clear open actions and invalidate in-flight modal requests.
+     */
     function refreshDepartments() {
         setLoading(true);
         setError(null);
@@ -545,6 +581,10 @@ function Departments() {
         setNotificationRetry((attempt) => attempt + 1);
     }
 
+    /**
+     * Render the supplied page of departments or the current directory status.
+     * Show row actions according to the profile and each department's management scope.
+     */
     function renderDirectoryTable(pageItems) {
         return (
             <div className="departments-table-wrapper">

@@ -21,6 +21,7 @@ import "../../styles/Common.css";
 import "../../styles/Dashboard.css";
 import "../../styles/Users.css";
 
+/** Return up to two initials for the staff avatar fallback. */
 function getInitials(name) {
     return name
         .trim()
@@ -30,6 +31,11 @@ function getInitials(name) {
         .join("");
 }
 
+/**
+ * Render the staff directory and its administrative workflows.
+ * Apply search, activity filtering, and name sorting before pagination.
+ * Use profile and API capability data for UI visibility. The backend authorizes each action.
+ */
 function Users() {
     const [staffMembers, setStaffMembers] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -73,6 +79,7 @@ function Users() {
     useEffect(() => {
         let ignore = false;
 
+        /** Load the staff directory and ignore responses from superseded refreshes. */
         async function loadStaffMembers() {
             try {
                 const data = await getStaffMembers();
@@ -101,6 +108,7 @@ function Users() {
     useEffect(() => {
         let ignore = false;
 
+        /** Load pending registrations and hide their controls if the API denies access. */
         async function loadPendingStaff() {
             try {
                 const data = await getPendingStaff();
@@ -143,6 +151,7 @@ function Users() {
 
         let ignore = false;
 
+        /** Load authorized staff counts while keeping denial separate from retryable errors. */
         async function loadStaffAnalytics() {
             try {
                 const data = await getStaffAnalytics();
@@ -235,6 +244,10 @@ function Users() {
         );
     }
 
+    /**
+     * Fetch the selected staff record before opening its modal.
+     * Ignore duplicate requests and responses invalidated by a directory refresh.
+     */
     async function openStaffDetails(staffId) {
         if (staffDetailsRequest.current !== null) {
             return;
@@ -269,6 +282,7 @@ function Users() {
         }
     }
 
+    /** Close staff details and return focus to the row action trigger when available. */
     function closeStaffDetails() {
         setSelectedStaffId(null);
         setStaffDetails(null);
@@ -278,6 +292,7 @@ function Users() {
             ?.focus();
     }
 
+    /** Open the confirmation for the selected account activity change. */
     function openActivityModal(staff, action) {
         setOpenMenuId(null);
         setSuccessMessage("");
@@ -298,6 +313,10 @@ function Users() {
             ?.focus();
     }
 
+    /**
+     * Reload staff, pending registrations, and analytics after a mutation.
+     * Preserve the current search, activity filter, and sort order.
+     */
     function refreshStaffDirectory() {
         setLoading(true);
         setError(null);
@@ -319,6 +338,7 @@ function Users() {
         );
     }
 
+    /** Close the confirmation, show the result, and refresh the directory. */
     function handleActivitySuccess(message) {
         setActivityAction(null);
         setSuccessMessage(message);
@@ -338,6 +358,7 @@ function Users() {
             ?.focus();
     }
 
+    /** Show the registration result and refresh the directory and pending list. */
     function handleRegistrationSuccess(message) {
         setSuccessMessage(message);
         refreshStaffDirectory();
@@ -355,6 +376,10 @@ function Users() {
         setNotificationRetry((attempt) => attempt + 1);
     }
 
+    /**
+     * Render the supplied page of staff or the current directory status.
+     * Show row actions using the capabilities returned for each record.
+     */
     function renderDirectoryTable(pageItems) {
         return (
             <table className="users-table">

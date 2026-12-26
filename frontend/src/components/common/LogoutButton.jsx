@@ -2,11 +2,13 @@ import { useState, useRef } from "react";
 import { logoutUser } from "../../api/auth";
 import "../../styles/LogoutButton.css";
 
+/** Provide a sign-out control with a pending state and visible request errors. */
 function LogoutButton() {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
     const submittingRef = useRef(false);
 
+    /** End the session once and redirect to login after confirmation. */
     async function handleLogout() {
         if (submittingRef.current) {
             return;

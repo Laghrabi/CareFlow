@@ -7,6 +7,10 @@ import {
 
 import "../../styles/PendingStaffModal.css";
 
+/**
+ * Display pending registrations with loading, error, and retry states supplied by the parent.
+ * Confirm approval or rejection and notify the parent when the request succeeds.
+ */
 function PendingStaffModal({
     pendingStaff,
     loading,
@@ -56,6 +60,7 @@ function PendingStaffModal({
         closeModal();
     }
 
+    /** Select the registration and action to confirm, clearing the previous result. */
     function selectRegistrationAction(staffId, action) {
         if (submittingRef.current || loading || error) {
             return;
@@ -78,6 +83,7 @@ function PendingStaffModal({
         setRegistrationAction(null);
     }
 
+    /** Submit the confirmed approval or rejection and keep failures visible for review. */
     async function handleRegistrationSubmit() {
         if (
             registrationAction === null ||

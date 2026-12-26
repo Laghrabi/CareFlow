@@ -7,6 +7,10 @@ import {
 
 import "../../styles/StaffActivityModal.css";
 
+/**
+ * Confirm activation or deactivation for the supplied staff record.
+ * Report a successful change to the parent and keep request errors in the dialog.
+ */
 function StaffActivityModal({
     staff,
     action,
@@ -35,6 +39,7 @@ function StaffActivityModal({
         };
     }, []);
 
+    /** Keep the dialog open while an activity change is in progress. */
     function closeModal() {
         if (submittingRef.current) {
             return;
@@ -55,6 +60,7 @@ function StaffActivityModal({
         closeModal();
     }
 
+    /** Submit the confirmed activity change once and report the result to the parent. */
     async function handleSubmit() {
         if (submittingRef.current) {
             return;

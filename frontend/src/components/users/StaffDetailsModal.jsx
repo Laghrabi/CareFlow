@@ -2,6 +2,10 @@ import { useEffect, useRef } from "react";
 
 import "../../styles/StaffDetailsModal.css";
 
+/**
+ * Display read-only staff details, including profession and department assignments.
+ * Use the supplied staff summary and detail data, and notify the parent when the dialog closes.
+ */
 function StaffDetailsModal({
     staffId,
     staffDetails,

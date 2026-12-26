@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import "../../styles/StaffSelector.css";
 
+/** Return up to two initials for a staff avatar fallback. */
 function getInitials(name) {
     return name
         .trim()
@@ -11,6 +12,7 @@ function getInitials(name) {
         .join("");
 }
 
+/** Render the supplied staff member's avatar or initials. */
 function StaffAvatar({ staff }) {
     return (
         <div className="staff-selector-avatar">
@@ -23,6 +25,10 @@ function StaffAvatar({ staff }) {
     );
 }
 
+/**
+ * Search the supplied staff list by name or email and show up to five matches.
+ * Keep selection controlled by selectedId and report a string ID, or an empty string when cleared, through onSelect.
+ */
 function StaffSelector({
     staffMembers,
     selectedId,

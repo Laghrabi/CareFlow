@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { editStaff } from "../../api/users";
 import "../../styles/StaffActivityModal.css";
 
+/** Trim the address and lowercase its domain while preserving the local part. */
 function normalizeEmail(email) {
     const trimmed = email.trim();
     const domainStart = trimmed.lastIndexOf("@") + 1;
@@ -10,6 +11,10 @@ function normalizeEmail(email) {
         : trimmed;
 }
 
+/**
+ * Edit the supplied staff member's name and email.
+ * Require a valid, meaningful change before submitting and notify the parent on success.
+ */
 export default function EditUserModal({ staff, onClose, onSuccess }) {
     const [name, setName] = useState(staff.name);
     const [email, setEmail] = useState(staff.email);
@@ -37,6 +42,7 @@ export default function EditUserModal({ staff, onClose, onSuccess }) {
         }
     }
 
+    /** Submit changed identity fields once and leave the form open on failure. */
     async function save(event) {
         event.preventDefault();
         if (busy.current || !canSave || !event.currentTarget.checkValidity()) {

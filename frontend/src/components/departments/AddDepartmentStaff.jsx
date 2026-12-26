@@ -5,6 +5,10 @@ import { addDepartmentMember } from "../../api/departments";
 
 import StaffSelector from "../common/StaffSelector";
 
+/**
+ * Select and add staff to the supplied department.
+ * Exclude existing members from the choices and report busy state and successful assignment to the parent.
+ */
 function AddDepartmentStaff({
     departmentId,
     members,
@@ -26,6 +30,7 @@ function AddDepartmentStaff({
     useEffect(() => {
         let ignore = false;
 
+        /** Load the staff directory for candidate selection and discard obsolete responses. */
         async function loadStaff() {
             try {
                 const data = await getStaffMembers();
@@ -84,6 +89,7 @@ function AddDepartmentStaff({
         setRetryVersion((previous) => previous + 1);
     }
 
+    /** Submit the selected membership once and report the server result to the parent. */
     async function handleAssign() {
         if (
             submittingRef.current ||

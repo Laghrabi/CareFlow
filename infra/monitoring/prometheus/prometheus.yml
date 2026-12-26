@@ -8,42 +8,17 @@ scrape_configs:
     static_configs:
       - targets: ["cadvisor:8080"]
 
-  #  Host System Metrics (Node Exporter)
+  # Host System Metrics (Node Exporter)
   - job_name: "node-exporter"
     static_configs:
       - targets: ["node-exporter:9100"]
 
-  # PostgreSQL Metrics (Postgres Exporter) 
+  # PostgreSQL Metrics (Postgres Exporter)
   - job_name: "postgres"
     static_configs:
       - targets: ["postgres-exporter:9187"]
 
-  # Prometheus Self-Monitoring
-  - job_name: "prometheus"
-    static_configs:
-      - targets: ["localhost:9090"]
-
+  # Redis Metrics (Redis Exporter)
   - job_name: "redis"
     static_configs:
       - targets: ["redis-exporter:9121"]
-
-  # Vault Metrics
-  - job_name: "Vault"
-    metrics_path: /v1/sys/metrics
-    params:
-      format: ["prometheus"]
-    static_configs:
-      - targets: ["vault:8200"]
-  
-  # Grafana metrics
-  - job_name: "Grafana"
-    scheme: https
-    tls_config:
-      insecure_skip_verify: true
-    static_configs:
-      - targets: ["grafana:3000"]
-
-  # Nginx exporter
-  - job_name: "Nginx"
-    static_configs:
-      - targets: ["nginx-exporter:9113"]

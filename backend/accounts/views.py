@@ -39,7 +39,6 @@ from .serializers import (
 )
 from collaboration.services.events import handle_event
 from collaboration.websocket_security import disconnect_user_websockets
-from workflow.models import Task
 
 logger = logging.getLogger(__name__)
 
@@ -511,17 +510,24 @@ class RejectRegistrationView(APIView):
                     status=status.HTTP_409_CONFLICT
                 )
 
-            user.approval_status = "rejected"
-            user.is_active = False
-
-            user.save(
-                update_fields=["approval_status", "is_active"]
-            )
+            rejected_user_id = user.pk
+            try:
+                user.delete()
+            except (ProtectedError, RestrictedError):
+                return Response(
+                    data={
+                        "message": (
+                            "This registration cannot be rejected "
+                            "while other records reference it."
+                        )
+                    },
+                    status=status.HTTP_409_CONFLICT
+                )
 
         return Response(
             data={
                 "message": "Registration rejected successfully.",
-                "id": user.id
+                "id": rejected_user_id
             },
             status=status.HTTP_200_OK
         )

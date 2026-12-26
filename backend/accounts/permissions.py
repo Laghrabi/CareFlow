@@ -138,36 +138,36 @@ def can_be_department_admin(user):
         and user.requested_role.name in ("Nurse", "Doctor")
     )
 
-def can_participate_in_tasks(user):
-    """
-    Check whether the user can participate in task workflows.
-    """
+# def can_participate_in_tasks(user):
+#     """
+#     Check whether the user can participate in task workflows.
+#     """
 
-    if not is_active_approved_user(user):
-        return False
+#     if not is_active_approved_user(user):
+#         return False
 
-    return DepartmentMembership.objects.filter(
-        user=user,
-        department__is_active=True,
-        role__name__in=TASK_PARTICIPANT_ROLES,
-    ).exists()
+#     return DepartmentMembership.objects.filter(
+#         user=user,
+#         department__is_active=True,
+#         role__name__in=TASK_PARTICIPANT_ROLES,
+#     ).exists()
 
 
-def can_receive_new_tasks(department_id):
-    """
-    Check whether a department can receive new tasks.
-    """
+# def can_receive_new_tasks(department_id):
+#     """
+#     Check whether a department can receive new tasks.
+#     """
 
-    department_id = _valid_department_id(department_id)
+#     department_id = _valid_department_id(department_id)
 
-    if department_id is None:
-        return False
+#     if department_id is None:
+#         return False
 
-    return Department.objects.filter(
-        id=department_id,
-        is_active=True,
-        accepts_new_tasks=True,
-    ).exists()
+#     return Department.objects.filter(
+#         id=department_id,
+#         is_active=True,
+#         accepts_new_tasks=True,
+#     ).exists()
 
 
 def can_receive_task_in_department(user, department):
@@ -193,22 +193,22 @@ def can_receive_task_in_department(user, department):
     ).exists()
 
 
-def can_initiate_task_assignment_to_department(user, department):
-    """
-    Preliminary check for assignment to a department.
+# def can_initiate_task_assignment_to_department(user, department):
+#     """
+#     Preliminary check for assignment to a department.
 
-    Does not validate the case, task state, or recipient.
-    """
+#     Does not validate the case, task state, or recipient.
+#     """
 
-    department_id = _valid_department_id(department)
+#     department_id = _valid_department_id(department)
 
-    if department_id is None:
-        return False
+#     if department_id is None:
+#         return False
 
-    return (
-        can_participate_in_tasks(user)
-        and can_receive_new_tasks(department_id)
-    )
+#     return (
+#         can_participate_in_tasks(user)
+#         and can_receive_new_tasks(department_id)
+#     )
 
 def can_view_case(user, case):
     """
@@ -450,25 +450,25 @@ def can_report_blocker(user, task):
 
     return _is_active_task(task) and _is_eligible_current_assignee(user, task)
 
-def can_assign_blocker_resolution_task(
-    user,
-    task,
-    resolver_user,
-    resolver_department
-):
-    """
-    Check whether the current task assignee can assign
-    a resolution task to an eligible resolver.
-    """
+# def can_assign_blocker_resolution_task(
+#     user,
+#     task,
+#     resolver_user,
+#     resolver_department
+# ):
+#     """
+#     Check whether the current task assignee can assign
+#     a resolution task to an eligible resolver.
+#     """
 
-    return (
-        can_report_blocker(user, task)
-        and task.case.status == task.case.Status.OPEN
-        and can_receive_task_in_department(
-            resolver_user,
-            resolver_department
-        )
-    )
+#     return (
+#         can_report_blocker(user, task)
+#         and task.case.status == task.case.Status.OPEN
+#         and can_receive_task_in_department(
+#             resolver_user,
+#             resolver_department
+#         )
+#     )
 
 def can_resolve_blocker(user, blocker):
     """Check whether the eligible current assignee may resolve an open blocker.
@@ -609,33 +609,33 @@ def can_create_comment(user, case):
         and case.status == case.Status.OPEN
     )
 
-def can_view_notifications(user):
-    """
-    Check whether a user can access their
-    personal notification list.
-    """
+# def can_view_notifications(user):
+#     """
+#     Check whether a user can access their
+#     personal notification list.
+#     """
 
-    return is_active_approved_user(user)
+#     return is_active_approved_user(user)
 
-def can_view_notification(user, notification):
-    """
-    Only the eligible recipient can view
-    a notification.
-    """
+# def can_view_notification(user, notification):
+#     """
+#     Only the eligible recipient can view
+#     a notification.
+#     """
 
-    return (
-        notification is not None
-        and is_active_approved_user(user)
-        and user.pk == notification.recipient_id
-    )
+#     return (
+#         notification is not None
+#         and is_active_approved_user(user)
+#         and user.pk == notification.recipient_id
+#     )
 
-def can_update_notification_state(user, notification):
-    """
-    Only the eligible recipient can modify
-    the notification's read state.
-    """
+# def can_update_notification_state(user, notification):
+#     """
+#     Only the eligible recipient can modify
+#     the notification's read state.
+#     """
 
-    return can_view_notification(user, notification)
+#     return can_view_notification(user, notification)
 
 def _has_global_analytics_access(user):
     """
@@ -651,23 +651,23 @@ def _has_global_analytics_access(user):
 
     return _active_admin_memberships(user).exists()
 
-def can_view_personal_analytics(user, target_user):
-    """
-    Staff can view their own personal analytics.
-    Administrators and superusers can view
-    any staff member's personal analytics.
-    """
+# def can_view_personal_analytics(user, target_user):
+#     """
+#     Staff can view their own personal analytics.
+#     Administrators and superusers can view
+#     any staff member's personal analytics.
+#     """
 
-    if target_user is None or target_user.pk is None:
-        return False
+#     if target_user is None or target_user.pk is None:
+#         return False
 
-    if not is_active_approved_user(user):
-        return False
+#     if not is_active_approved_user(user):
+#         return False
 
-    if user.pk == target_user.pk:
-        return True
+#     if user.pk == target_user.pk:
+#         return True
 
-    return _has_global_analytics_access(user)
+#     return _has_global_analytics_access(user)
 
 def can_view_department_analytics(user, department):
     """

@@ -5,8 +5,6 @@ __pycache__/
 venv/
 *.sqlite3
 .git/
-.gitkeep
 .env
 .env.local
-tests/
 *.md

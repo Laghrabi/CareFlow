@@ -13,7 +13,6 @@ infra/vault
 infra/monitoring
 infra/scripts
 frontend/tests
-**/.gitkeep
 **/node_modules
 **/dist
 **/build

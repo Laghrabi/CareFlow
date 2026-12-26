@@ -178,7 +178,6 @@ function DepartmentStaffMembers({
     return (
         <section className="department-members">
 
-            {/* Header and statistics card */}
 
             <div className="department-members-header">
 
@@ -222,7 +221,6 @@ function DepartmentStaffMembers({
 
             </div>
 
-            {/* Search and Add Staff button */}
 
             <div className="department-members-toolbar">
 
@@ -375,7 +373,6 @@ function DepartmentStaffMembers({
                 </section>
             )}
 
-            {/* Staff members table */}
 
             <div className="department-members-table-wrapper">
 
@@ -448,7 +445,6 @@ function DepartmentStaffMembers({
 
                             <tr key={member.id}>
 
-                                {/* Staff identity */}
 
                                 <td>
 
@@ -485,7 +481,6 @@ function DepartmentStaffMembers({
 
                                 </td>
 
-                                {/* Department role */}
 
                                 <td>
 
@@ -495,7 +490,6 @@ function DepartmentStaffMembers({
 
                                 </td>
 
-                                {/* Account activity */}
 
                                 <td>
 
@@ -517,7 +511,6 @@ function DepartmentStaffMembers({
 
                                 </td>
 
-                                {/* Remove action */}
 
                                 {canManageStaff && (
                                     <td>
@@ -560,7 +553,6 @@ function DepartmentStaffMembers({
 
             </div>
 
-            {/* Information box */}
 
             {canManageStaff && (
                 <div className="department-members-information">

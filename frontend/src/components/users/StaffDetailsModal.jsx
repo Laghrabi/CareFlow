@@ -73,7 +73,6 @@ function StaffDetailsModal({
         >
             <div className="staff-details-content">
 
-                {/* Modal header */}
                 <header className="staff-details-header">
                     <div className="staff-details-header-icon">
                         <span
@@ -111,7 +110,6 @@ function StaffDetailsModal({
 
                     {staffDetails && (
                         <>
-                            {/* Staff profile */}
                             <section className="staff-details-profile">
 
                                 <div className="staff-details-avatar">
@@ -160,7 +158,6 @@ function StaffDetailsModal({
                                 )}
                             </section>
 
-                            {/* Department assignments */}
                             {hasMembershipsData && (
                                 <section className="staff-details-departments">
 
@@ -236,7 +233,6 @@ function StaffDetailsModal({
                                 </section>
                             )}
 
-                            {/* Account creation information */}
                             <section className="staff-details-created">
 
                                 <span className="material-symbols-outlined">

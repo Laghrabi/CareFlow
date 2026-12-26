@@ -201,7 +201,6 @@ function TransferDepartmentAdministratorModal({
 
                 <div className="department-transfer-body">
 
-                    {/* Current Administrator */}
 
                     <div className="department-transfer-field">
 
@@ -221,7 +220,6 @@ function TransferDepartmentAdministratorModal({
 
                     </div>
 
-                    {/* New Administrator */}
 
                     <div className="department-transfer-field">
 
@@ -265,7 +263,6 @@ function TransferDepartmentAdministratorModal({
 
                     </div>
 
-                    {/* Information box */}
 
                     <div className="department-transfer-information">
 
@@ -299,7 +296,6 @@ function TransferDepartmentAdministratorModal({
                         </div>
                     )}
 
-                    {/* Footer */}
 
                     <div className="department-transfer-footer">
 

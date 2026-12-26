@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import Pagination from "../../components/common/Pagination";
 import {
     getStaffMembers,
     getPendingStaff,
@@ -34,6 +35,7 @@ function Users() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const [searchQuery, setSearchQuery] = useState("");
+    const [nameSort, setNameSort] = useState("asc");
     const [activityFilter, setActivityFilter] = useState("all");
     const [openMenuId, setOpenMenuId] = useState(null);
     const [selectedStaffId, setSelectedStaffId] = useState(null);
@@ -222,6 +224,9 @@ function Users() {
             (activityFilter === "inactive" && !staff.is_active);
 
         return matchesSearch && matchesActivity;
+    }).sort((left, right) => {
+        const byName = left.name.localeCompare(right.name, undefined, { sensitivity: "base" });
+        return (nameSort === "asc" ? byName : -byName) || left.id - right.id;
     });
 
     function toggleMenu(staffId) {
@@ -348,6 +353,228 @@ function Users() {
         setNotificationStatus("loading");
 
         setNotificationRetry((attempt) => attempt + 1);
+    }
+
+    function renderDirectoryTable(pageItems) {
+        return (
+            <table className="users-table">
+                <thead>
+                    <tr>
+                        <th>Staff Member</th>
+                        <th>Role</th>
+                        <th>Activity</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    {directoryLoading && (
+                        <tr>
+                            <td colSpan={4}
+                                className="users-table-message">
+                                Loading staff members...
+                            </td>
+                        </tr>
+                    )}
+
+                    {!directoryLoading && error && (
+                        <tr>
+                            <td colSpan={4}
+                                className="users-table-message users-error">
+                                {error}
+                                <button
+                                    type="button"
+                                    className="users-retry-button"
+                                    onClick={refreshStaffDirectory}
+                                >
+                                    Retry loading staff
+                                </button>
+                            </td>
+                        </tr>
+                    )}
+
+                    {!directoryLoading && !error &&
+                        staffMembers.length === 0 && (
+                        <tr>
+                            <td colSpan={4}
+                                className="users-table-message">
+                                No staff members found.
+                            </td>
+                        </tr>
+                    )}
+
+                    {!directoryLoading && !error &&
+                        staffMembers.length > 0 &&
+                        filteredStaffMembers.length === 0 && (
+                        <tr>
+                            <td
+                                colSpan={4}
+                                className="users-table-message"
+                            >
+                                No matching staff members.
+                            </td>
+                        </tr>
+                    )}
+
+                    {!directoryLoading && !error &&
+                        pageItems.map((staff) => (
+                        <tr key={staff.id}>
+                            <td>
+                                <div className="users-staff">
+                                    <div className="users-avatar">
+                                        {staff.avatar ? (
+                                            <img
+                                                src={staff.avatar}
+                                                alt=""
+                                            />
+                                        ) : (
+                                            getInitials(staff.name)
+                                        )}
+                                    </div>
+
+                                    <div className="users-staff-info">
+                                        <span className="users-staff-name">
+                                            {staff.name}
+                                        </span>
+
+                                        <span className="users-staff-email">
+                                            {staff.email}
+                                        </span>
+                                    </div>
+                                </div>
+                            </td>
+
+                            <td>
+                                <div className="users-role">
+                                    <span>
+                                        {staff.profession ?? "—"}
+                                    </span>
+
+                                    {staff.is_department_admin && (
+                                        <span className="users-admin-badge">
+                                            Administrator
+                                        </span>
+                                    )}
+                                </div>
+                            </td>
+
+                            <td>
+                                <span
+                                    className={
+                                        staff.is_active
+                                            ? "users-activity users-active"
+                                            : "users-activity users-inactive"
+                                    }
+                                >
+                                    {staff.is_active
+                                        ? "Active"
+                                        : "Inactive"}
+                                </span>
+                            </td>
+
+                           <td>
+                                <div className="users-actions">
+                                    <button
+                                        type="button"
+                                        id={`users-action-trigger-${staff.id}`}
+                                        className="users-action-trigger"
+                                        aria-label={
+                                            loadingStaffId === staff.id
+                                                ? `Loading details for ${staff.name}`
+                                                : `Actions for ${staff.name}`
+                                        }
+                                        aria-expanded={openMenuId === staff.id}
+                                        disabled={loadingStaffId !== null}
+                                        onClick={() => toggleMenu(staff.id)}
+                                    >
+                                        <span className="material-symbols-outlined">
+                                            {loadingStaffId === staff.id
+                                                ? "hourglass_empty"
+                                                : "more_horiz"}
+                                        </span>
+                                    </button>
+
+                                    {openMenuId === staff.id && (
+                                        <div className="users-action-menu">
+                                            <button
+                                                type="button"
+                                                className="users-action-option"
+                                                onClick={() => openStaffDetails(staff.id)}
+                                            >
+                                                <span className="material-symbols-outlined">
+                                                    visibility
+                                                </span>
+                                                View Staff
+                                            </button>
+
+                                            {staff.can_edit === true && (
+                                                <button
+                                                    type="button"
+                                                    className="users-action-option"
+                                                    onClick={() => {
+                                                        setOpenMenuId(null);
+                                                        setEditingStaff(staff);
+                                                    }}
+                                                >
+                                                    <span className="material-symbols-outlined" aria-hidden="true">
+                                                        edit
+                                                    </span>
+                                                    Edit User
+                                                </button>
+                                            )}
+
+                                            {staff.can_request_delete === true && (
+                                                <button
+                                                    type="button"
+                                                    className="users-action-option users-action-deactivate"
+                                                    onClick={() => {
+                                                        setOpenMenuId(null);
+                                                        setDeletingStaff(staff);
+                                                    }}
+                                                >
+                                                    <span className="material-symbols-outlined" aria-hidden="true">
+                                                        delete
+                                                    </span>
+                                                    Delete User
+                                                </button>
+                                            )}
+
+                                            {staff.can_activate === true && (
+                                                <button
+                                                    type="button"
+                                                    className="users-action-option users-action-activate"
+                                                    onClick={() => openActivityModal(staff, "activate")}
+                                                >
+                                                    <span className="material-symbols-outlined">
+                                                        person_check
+                                                    </span>
+
+                                                    Activate
+                                                </button>
+                                            )}
+
+                                            {staff.can_deactivate === true && (
+                                                <button
+                                                    type="button"
+                                                    className="users-action-option users-action-deactivate"
+                                                    onClick={() => openActivityModal(staff, "deactivate")}
+                                                >
+                                                    <span className="material-symbols-outlined">
+                                                        person_off
+                                                    </span>
+
+                                                    Deactivate
+                                                </button>
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
+                            </td>
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+        );
     }
 
     return (
@@ -508,226 +735,27 @@ function Users() {
                                     <option value="active">Active</option>
                                     <option value="inactive">Inactive</option>
                                 </select>
+                                <select
+                                    className="users-activity-filter"
+                                    aria-label="Sort by name"
+                                    value={nameSort}
+                                    onChange={(event) => setNameSort(event.target.value)}
+                                >
+                                    <option value="asc">Name A–Z</option>
+                                    <option value="desc">Name Z–A</option>
+                                </select>
+
                             </div>
                         </div>
 
-                        <table className="users-table">
-                            <thead>
-                                <tr>
-                                    <th>Staff Member</th>
-                                    <th>Role</th>
-                                    <th>Activity</th>
-                                    <th>Actions</th>
-                                </tr>
-                            </thead>
+                        {directoryLoading || error || !filteredStaffMembers.length ? (
+                            renderDirectoryTable([])
+                        ) : (
+                            <Pagination key={JSON.stringify([normalizedQuery, activityFilter, nameSort])} items={filteredStaffMembers}>
+                                {renderDirectoryTable}
+                            </Pagination>
+                        )}
 
-                            <tbody>
-                                {directoryLoading && (
-                                    <tr>
-                                        <td colSpan={4}
-                                            className="users-table-message">
-                                            Loading staff members...
-                                        </td>
-                                    </tr>
-                                )}
-
-                                {!directoryLoading && error && (
-                                    <tr>
-                                        <td colSpan={4}
-                                            className="users-table-message users-error">
-                                            {error}
-                                            <button
-                                                type="button"
-                                                className="users-retry-button"
-                                                onClick={refreshStaffDirectory}
-                                            >
-                                                Retry loading staff
-                                            </button>
-                                        </td>
-                                    </tr>
-                                )}
-
-                                {!directoryLoading && !error &&
-                                    staffMembers.length === 0 && (
-                                    <tr>
-                                        <td colSpan={4}
-                                            className="users-table-message">
-                                            No staff members found.
-                                        </td>
-                                    </tr>
-                                )}
-
-                                {!directoryLoading && !error &&
-                                    staffMembers.length > 0 &&
-                                    filteredStaffMembers.length === 0 && (
-                                    <tr>
-                                        <td
-                                            colSpan={4}
-                                            className="users-table-message"
-                                        >
-                                            No matching staff members.
-                                        </td>
-                                    </tr>
-                                )}
-
-                                {!directoryLoading && !error &&
-                                    filteredStaffMembers.map((staff) => (
-                                    <tr key={staff.id}>
-                                        <td>
-                                            <div className="users-staff">
-                                                <div className="users-avatar">
-                                                    {staff.avatar ? (
-                                                        <img
-                                                            src={staff.avatar}
-                                                            alt=""
-                                                        />
-                                                    ) : (
-                                                        getInitials(staff.name)
-                                                    )}
-                                                </div>
-
-                                                <div className="users-staff-info">
-                                                    <span className="users-staff-name">
-                                                        {staff.name}
-                                                    </span>
-
-                                                    <span className="users-staff-email">
-                                                        {staff.email}
-                                                    </span>
-                                                </div>
-                                            </div>
-                                        </td>
-
-                                        <td>
-                                            <div className="users-role">
-                                                <span>
-                                                    {staff.profession ?? "—"}
-                                                </span>
-
-                                                {staff.is_department_admin && (
-                                                    <span className="users-admin-badge">
-                                                        Administrator
-                                                    </span>
-                                                )}
-                                            </div>
-                                        </td>
-
-                                        <td>
-                                            <span
-                                                className={
-                                                    staff.is_active
-                                                        ? "users-activity users-active"
-                                                        : "users-activity users-inactive"
-                                                }
-                                            >
-                                                {staff.is_active
-                                                    ? "Active"
-                                                    : "Inactive"}
-                                            </span>
-                                        </td>
-
-                                       <td>
-                                            <div className="users-actions">
-                                                <button
-                                                    type="button"
-                                                    id={`users-action-trigger-${staff.id}`}
-                                                    className="users-action-trigger"
-                                                    aria-label={
-                                                        loadingStaffId === staff.id
-                                                            ? `Loading details for ${staff.name}`
-                                                            : `Actions for ${staff.name}`
-                                                    }
-                                                    aria-expanded={openMenuId === staff.id}
-                                                    disabled={loadingStaffId !== null}
-                                                    onClick={() => toggleMenu(staff.id)}
-                                                >
-                                                    <span className="material-symbols-outlined">
-                                                        {loadingStaffId === staff.id
-                                                            ? "hourglass_empty"
-                                                            : "more_horiz"}
-                                                    </span>
-                                                </button>
-
-                                                {openMenuId === staff.id && (
-                                                    <div className="users-action-menu">
-                                                        <button
-                                                            type="button"
-                                                            className="users-action-option"
-                                                            onClick={() => openStaffDetails(staff.id)}
-                                                        >
-                                                            <span className="material-symbols-outlined">
-                                                                visibility
-                                                            </span>
-                                                            View Staff
-                                                        </button>
-
-                                                        {staff.can_edit === true && (
-                                                            <button
-                                                                type="button"
-                                                                className="users-action-option"
-                                                                onClick={() => {
-                                                                    setOpenMenuId(null);
-                                                                    setEditingStaff(staff);
-                                                                }}
-                                                            >
-                                                                <span className="material-symbols-outlined" aria-hidden="true">
-                                                                    edit
-                                                                </span>
-                                                                Edit User
-                                                            </button>
-                                                        )}
-
-                                                        {staff.can_request_delete === true && (
-                                                            <button
-                                                                type="button"
-                                                                className="users-action-option users-action-deactivate"
-                                                                onClick={() => {
-                                                                    setOpenMenuId(null);
-                                                                    setDeletingStaff(staff);
-                                                                }}
-                                                            >
-                                                                <span className="material-symbols-outlined" aria-hidden="true">
-                                                                    delete
-                                                                </span>
-                                                                Delete User
-                                                            </button>
-                                                        )}
-
-                                                        {staff.can_activate === true && (
-                                                            <button
-                                                                type="button"
-                                                                className="users-action-option users-action-activate"
-                                                                onClick={() => openActivityModal(staff, "activate")}
-                                                            >
-                                                                <span className="material-symbols-outlined">
-                                                                    person_check
-                                                                </span>
-
-                                                                Activate
-                                                            </button>
-                                                        )}
-
-                                                        {staff.can_deactivate === true && (
-                                                            <button
-                                                                type="button"
-                                                                className="users-action-option users-action-deactivate"
-                                                                onClick={() => openActivityModal(staff, "deactivate")}
-                                                            >
-                                                                <span className="material-symbols-outlined">
-                                                                    person_off
-                                                                </span>
-
-                                                                Deactivate
-                                                            </button>
-                                                        )}
-                                                    </div>
-                                                )}
-                                            </div>
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
                     </section>
                     {canViewAnalytics && analyticsError && (
                         <div className="users-pending-error" role="alert">

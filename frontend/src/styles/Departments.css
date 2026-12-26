@@ -3,7 +3,6 @@
     min-width: 0;
 }
 
-/* Department directory */
 
 .departments-directory {
     padding: 24px;
@@ -19,7 +18,15 @@
     margin-bottom: 24px;
 }
 
-/* Search */
+.departments-name-sort {
+    padding: 10px 14px;
+    background-color: #f5f1ea;
+    border: 1px solid var(--cf-border);
+    border-radius: 10px;
+    color: inherit;
+    font: inherit;
+}
+
 
 .departments-search {
     display: flex;
@@ -54,7 +61,6 @@
     outline: 1px solid var(--cf-primary);
 }
 
-/* Department table */
 
 .departments-table {
     width: 100%;
@@ -106,7 +112,6 @@
     width: 92px;
 }
 
-/* Department identity */
 
 .department-identity {
     display: flex;
@@ -135,7 +140,6 @@
     font-weight: 700;
 }
 
-/* Department lead */
 
 .department-lead > span,
 .department-name {
@@ -177,7 +181,6 @@
     font-weight: 700;
 }
 
-/* Actions button */
 
 .department-actions {
     position: relative;
@@ -213,17 +216,13 @@
     outline-offset: 2px;
 }
 
-/* Directory footer */
 
-.departments-directory-footer {
+.departments-directory > .cf-pagination {
     margin-top: 20px;
     padding-top: 16px;
     border-top: 1px solid var(--cf-border);
-    color: var(--cf-muted);
-    font-size: 13px;
 }
 
-/* Responsive layout */
 
 @media (max-width: 1200px) {
     .departments-directory {
@@ -262,7 +261,6 @@
     }
 }
 
-/* Loading, errors and empty states */
 
 .departments-table .departments-table-message {
     padding: 48px 16px;
@@ -285,7 +283,6 @@
     cursor: pointer;
 }
 
-/* Page heading */
 
 .departments-hero {
     display: flex;
@@ -295,7 +292,6 @@
     gap: 20px;
 }
 
-/* Create Department button */
 
 .departments-create-button {
     display: inline-flex;
@@ -323,7 +319,6 @@
     background-color: #3d684a;
 }
 
-/* Department actions dropdown */
 
 .department-action-menu {
     position: absolute;
@@ -400,7 +395,6 @@
     }
 }
 
-/* Department analytics cards */
 
 .cf-dashboard .departments-stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -412,7 +406,6 @@
     min-height: 3em;
 }
 
-/* Analytics error */
 
 .departments-analytics-error {
     margin-bottom: 16px;
@@ -430,7 +423,6 @@
     cursor: pointer;
 }
 
-/* Responsive analytics layout */
 
 @media (max-width: 550px) {
     .cf-dashboard .departments-stats {
@@ -438,7 +430,6 @@
     }
 }
 
-/* Successful department operations */
 
 .departments-success-message {
     display: flex;

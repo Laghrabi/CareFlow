@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from "react";
+import Pagination from "../../components/common/Pagination";
 import {
     getDepartments,
     getCurrentUser
@@ -85,6 +86,7 @@ function Departments() {
     const [error, setError] = useState(null);
     const [refreshVersion, setRefreshVersion] = useState(0);
     const [searchQuery, setSearchQuery] = useState("");
+    const [nameSort, setNameSort] = useState("asc");
     const [currentUser, setCurrentUser] = useState();
     const [openMenuId, setOpenMenuId] = useState(null);
     const [summary, setSummary] = useState(null);
@@ -343,7 +345,10 @@ function Departments() {
         (department.administrator?.name ?? "")
             .toLowerCase()
             .includes(normalizedQuery)
-    );
+    ).sort((left, right) => {
+        const byName = left.name.localeCompare(right.name, undefined, { sensitivity: "base" });
+        return (nameSort === "asc" ? byName : -byName) || left.id - right.id;
+    });
 
     function toggleMenu(departmentId) {
         setOpenMenuId((previousId) =>
@@ -540,6 +545,187 @@ function Departments() {
         setNotificationRetry((attempt) => attempt + 1);
     }
 
+    function renderDirectoryTable(pageItems) {
+        return (
+            <div className="departments-table-wrapper">
+
+                <table className="departments-table">
+
+                    <thead>
+                        <tr>
+                            <th>Department</th>
+                            <th>Department Lead</th>
+                            <th>Staff Members</th>
+                            {showActions && <th className="department-action-column">Actions</th>}
+                        </tr>
+                    </thead>
+
+                    <tbody>
+
+                        {directoryLoading && (
+                            <tr>
+                                <td
+                                    colSpan={columnCount}
+                                    className="departments-table-message"
+                                >
+                                    Loading departments...
+                                </td>
+                            </tr>
+                        )}
+
+                        {!directoryLoading && directoryError && (
+                            <tr>
+                                <td
+                                    colSpan={columnCount}
+                                    className="departments-table-message departments-error"
+                                >
+                                    {directoryError}
+
+                                    <button
+                                        type="button"
+                                        onClick={refreshDepartments}
+                                    >
+                                        Retry
+                                    </button>
+                                </td>
+                            </tr>
+                        )}
+
+                        {!directoryLoading && !directoryError && filteredDepartments.length === 0 && (
+                            <tr>
+                                <td
+                                    colSpan={columnCount}
+                                    className="departments-table-message"
+                                >
+                                    {departments.length === 0
+                                        ? "No departments found."
+                                        : "No matching departments."}
+                                </td>
+                            </tr>
+                        )}
+
+                        {!directoryLoading && !directoryError && pageItems.map((department) => (
+
+                            <tr key={department.id}>
+
+                                <td>
+                                    <div className="department-identity">
+
+                                        <div className="department-icon">
+                                            <span className="material-symbols-outlined">
+                                                domain
+                                            </span>
+                                        </div>
+
+                                        <span className="department-name">
+                                            {department.name}
+                                        </span>
+
+                                    </div>
+                                </td>
+
+                                <td>
+                                    <div className="department-lead">
+
+                                        <div className="department-lead-avatar">
+
+                                            {department.administrator?.avatar ? (
+                                                <img
+                                                    src={department.administrator.avatar}
+                                                    alt=""
+                                                />
+                                            ) : department.administrator?.name ? (
+                                                getInitials(
+                                                    department.administrator.name
+                                                )
+                                            ) : (
+                                                <span className="material-symbols-outlined">
+                                                    person
+                                                </span>
+                                            )}
+
+                                        </div>
+
+                                        <span>
+                                            {department.administrator?.name
+                                                ?? "Not assigned"}
+                                        </span>
+
+                                    </div>
+                                </td>
+
+                                <td>
+                                    <span className="department-staff-count">
+                                        {departmentStats[department.id]?.assigned_staff ?? "—"}
+                                    </span>
+                                </td>
+
+                                {showActions && (
+                                    <td className="department-action-column">
+                                        {canManageDepartment(currentUser, department) && (
+                                            <div className="department-actions">
+                                                <button
+                                                    type="button"
+                                                    id={`department-action-${department.id}`}
+                                                    className="department-action-trigger"
+                                                    aria-label={
+                                                        detailsLoadingId === department.id
+                                                            ? `Loading details for ${department.name}`
+                                                            : `Actions for ${department.name}`
+                                                    }
+                                                    aria-expanded={openMenuId === department.id}
+                                                    disabled={detailsLoadingId !== null || createLoading}
+                                                    onClick={() => toggleMenu(department.id)}
+                                                >
+                                                    <span className="material-symbols-outlined">
+                                                        {detailsLoadingId === department.id
+                                                            ? "hourglass_empty"
+                                                            : "more_vert"}
+                                                    </span>
+                                                </button>
+
+                                                {openMenuId === department.id && (
+                                                    <div className="department-action-menu">
+                                                        <button
+                                                            type="button"
+                                                            className="department-action-option"
+                                                            onClick={() => openDepartmentAction(department, "staff")}
+                                                        >
+                                                            <span className="material-symbols-outlined">
+                                                                group
+                                                            </span>
+                                                            Manage Staff
+                                                        </button>
+
+                                                        <button
+                                                            type="button"
+                                                            className="department-action-option"
+                                                            onClick={() => openDepartmentAction(department, "transfer")}
+                                                        >
+                                                            <span className="material-symbols-outlined">
+                                                                manage_accounts
+                                                            </span>
+                                                            Transfer Administration
+                                                        </button>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        )}
+                                    </td>
+                                )}
+
+                            </tr>
+
+                        ))}
+
+                    </tbody>
+
+                </table>
+
+            </div>
+        );
+    }
+
     return (
         <div className="cf-dashboard departments-shell">
 
@@ -720,190 +906,24 @@ function Departments() {
 
                             </div>
 
-                        </div>
-
-                        <div className="departments-table-wrapper">
-
-                            <table className="departments-table">
-
-                                <thead>
-                                    <tr>
-                                        <th>Department</th>
-                                        <th>Department Lead</th>
-                                        <th>Staff Members</th>
-                                        {showActions && <th className="department-action-column">Actions</th>}
-                                    </tr>
-                                </thead>
-
-                                <tbody>
-
-                                    {directoryLoading && (
-                                        <tr>
-                                            <td
-                                                colSpan={columnCount}
-                                                className="departments-table-message"
-                                            >
-                                                Loading departments...
-                                            </td>
-                                        </tr>
-                                    )}
-
-                                    {!directoryLoading && directoryError && (
-                                        <tr>
-                                            <td
-                                                colSpan={columnCount}
-                                                className="departments-table-message departments-error"
-                                            >
-                                                {directoryError}
-
-                                                <button
-                                                    type="button"
-                                                    onClick={refreshDepartments}
-                                                >
-                                                    Retry
-                                                </button>
-                                            </td>
-                                        </tr>
-                                    )}
-
-                                    {!directoryLoading && !directoryError && filteredDepartments.length === 0 && (
-                                        <tr>
-                                            <td
-                                                colSpan={columnCount}
-                                                className="departments-table-message"
-                                            >
-                                                {departments.length === 0
-                                                    ? "No departments found."
-                                                    : "No matching departments."}
-                                            </td>
-                                        </tr>
-                                    )}
-
-                                    {!directoryLoading && !directoryError && filteredDepartments.map((department) => (
-
-                                        <tr key={department.id}>
-
-                                            <td>
-                                                <div className="department-identity">
-
-                                                    <div className="department-icon">
-                                                        <span className="material-symbols-outlined">
-                                                            domain
-                                                        </span>
-                                                    </div>
-
-                                                    <span className="department-name">
-                                                        {department.name}
-                                                    </span>
-
-                                                </div>
-                                            </td>
-
-                                            <td>
-                                                <div className="department-lead">
-
-                                                    <div className="department-lead-avatar">
-
-                                                        {department.administrator?.avatar ? (
-                                                            <img
-                                                                src={department.administrator.avatar}
-                                                                alt=""
-                                                            />
-                                                        ) : department.administrator?.name ? (
-                                                            getInitials(
-                                                                department.administrator.name
-                                                            )
-                                                        ) : (
-                                                            <span className="material-symbols-outlined">
-                                                                person
-                                                            </span>
-                                                        )}
-
-                                                    </div>
-
-                                                    <span>
-                                                        {department.administrator?.name
-                                                            ?? "Not assigned"}
-                                                    </span>
-
-                                                </div>
-                                            </td>
-
-                                            <td>
-                                                <span className="department-staff-count">
-                                                    {departmentStats[department.id]?.assigned_staff ?? "—"}
-                                                </span>
-                                            </td>
-
-                                            {showActions && (
-                                                <td className="department-action-column">
-                                                    {canManageDepartment(currentUser, department) && (
-                                                        <div className="department-actions">
-                                                            <button
-                                                                type="button"
-                                                                id={`department-action-${department.id}`}
-                                                                className="department-action-trigger"
-                                                                aria-label={
-                                                                    detailsLoadingId === department.id
-                                                                        ? `Loading details for ${department.name}`
-                                                                        : `Actions for ${department.name}`
-                                                                }
-                                                                aria-expanded={openMenuId === department.id}
-                                                                disabled={detailsLoadingId !== null || createLoading}
-                                                                onClick={() => toggleMenu(department.id)}
-                                                            >
-                                                                <span className="material-symbols-outlined">
-                                                                    {detailsLoadingId === department.id
-                                                                        ? "hourglass_empty"
-                                                                        : "more_vert"}
-                                                                </span>
-                                                            </button>
-
-                                                            {openMenuId === department.id && (
-                                                                <div className="department-action-menu">
-                                                                    <button
-                                                                        type="button"
-                                                                        className="department-action-option"
-                                                                        onClick={() => openDepartmentAction(department, "staff")}
-                                                                    >
-                                                                        <span className="material-symbols-outlined">
-                                                                            group
-                                                                        </span>
-                                                                        Manage Staff
-                                                                    </button>
-
-                                                                    <button
-                                                                        type="button"
-                                                                        className="department-action-option"
-                                                                        onClick={() => openDepartmentAction(department, "transfer")}
-                                                                    >
-                                                                        <span className="material-symbols-outlined">
-                                                                            manage_accounts
-                                                                        </span>
-                                                                        Transfer Administration
-                                                                    </button>
-                                                                </div>
-                                                            )}
-                                                        </div>
-                                                    )}
-                                                </td>
-                                            )}
-
-                                        </tr>
-
-                                    ))}
-
-                                </tbody>
-
-                            </table>
+                            <select
+                                className="departments-name-sort"
+                                aria-label="Sort by name"
+                                value={nameSort}
+                                onChange={(event) => setNameSort(event.target.value)}
+                            >
+                                <option value="asc">Name A–Z</option>
+                                <option value="desc">Name Z–A</option>
+                            </select>
 
                         </div>
 
-                        {!directoryLoading && !directoryError && (
-                            <div className="departments-directory-footer">
-                                Showing {filteredDepartments.length} of{" "}
-                                {departments.length} departments
-                            </div>
+                        {directoryLoading || directoryError || !filteredDepartments.length ? (
+                            renderDirectoryTable([])
+                        ) : (
+                            <Pagination key={JSON.stringify([normalizedQuery, nameSort])} items={filteredDepartments}>
+                                {renderDirectoryTable}
+                            </Pagination>
                         )}
 
                     </section>

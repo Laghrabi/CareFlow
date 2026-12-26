@@ -359,10 +359,9 @@ function RegisterRightPanel() {
           Already have staff credentials? <Link to="/login">Sign In</Link>
         </p>
         <small>CareFlow · Hospital Operations Platform</small>
-        <nav className="register-legal-links" aria-label="Legal and system status">
+        <nav className="register-legal-links" aria-label="Legal">
           <Link to="/privacy">Privacy Policy</Link>
           <Link to="/terms">Terms of Service</Link>
-          <a href="/status/">System Status</a>
         </nav>
       </footer>
     </section>

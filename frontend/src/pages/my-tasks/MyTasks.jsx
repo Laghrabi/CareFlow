@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from "react";
+import Pagination from "../../components/common/Pagination";
 import Sidebar from "../../components/common/Sidebar";
 import Topbar from "../../components/common/Topbar";
 import Notifications from "../../components/common/Notifications";
@@ -220,9 +221,10 @@ export default function MyTasks() {
             {loading && <p role="status">Loading tasks…</p>}
             {saving && <p role="status">Saving task…</p>}
             {error && <p role="alert">{error}</p>}
-            {visibleTasks.length > 0 ? (
+            <Pagination key={`${search}:${status}`} items={visibleTasks}>
+              {(pageTasks) => (
               <ul className="my-tasks-records">
-                {visibleTasks.map((task) => {
+                {pageTasks.map((task) => {
                   const department = departments.find(({ id }) => id === task.assigned_department);
                   const canAct = profile?.id === task.current_assignee &&
                     memberships.some((membership) => membership.department_id === task.assigned_department);
@@ -259,7 +261,9 @@ export default function MyTasks() {
                   );
                 })}
               </ul>
-            ) : tasks && !loading && <p className="my-tasks-queue" role="status">
+              )}
+            </Pagination>
+            {tasks && !loading && !visibleTasks.length && <p className="my-tasks-queue" role="status">
               {tasks.length ? "No tasks match these filters." : "No tasks are assigned to you."}
             </p>}
           </section>

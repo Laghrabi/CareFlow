@@ -312,8 +312,6 @@ export default function Dashboard() {
             <Link to="/privacy">Privacy</Link>
             <span aria-hidden="true">•</span>
             <Link to="/terms">Terms</Link>
-            <span aria-hidden="true">•</span>
-            <a href="/status/">System Status</a>
           </nav>
         </main>
       </div>

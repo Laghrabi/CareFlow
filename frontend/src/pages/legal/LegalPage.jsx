@@ -8,7 +8,6 @@ export default function LegalPage({ title, children }) {
       <main className="cf-legal-content">
         <strong>CareFlow · Hospital Operations</strong>
         <h1>{title}</h1>
-        <p>Draft for project-owner review.</p>
 
         {children}
 
@@ -17,7 +16,6 @@ export default function LegalPage({ title, children }) {
           <Link to="/register">Register</Link>
           <Link to="/privacy">Privacy Policy</Link>
           <Link to="/terms">Terms of Service</Link>
-          <a href="/status/">System Status</a>
         </nav>
       </main>
     </div>

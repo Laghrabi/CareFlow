@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import Pagination from "../../components/common/Pagination";
 import Sidebar from "../../components/common/Sidebar";
 import Topbar from "../../components/common/Topbar";
 import Notifications from "../../components/common/Notifications";
@@ -306,7 +307,8 @@ export default function CasesList() {
           {cases?.data && !matches.length && <p role="status">
             {cases.data.length ? "No cases match these filters." : "No cases yet."}
           </p>}
-          {matches.length > 0 && (
+          <Pagination key={`${search}:${departmentFilter}:${statusFilter}`} items={matches}>
+            {(pageCases) => (
             <div className="cases-table-panel cases-table-scroll" tabIndex={0} role="region" aria-label="Case results">
               <table className="cases-table">
                 <thead>
@@ -317,7 +319,7 @@ export default function CasesList() {
                   </tr>
                 </thead>
                 <tbody>
-                  {matches.map((item) => {
+                  {pageCases.map((item) => {
                     const expanded = selectedId === item.id;
                     const leadDepartment = departments?.data?.find(({ id }) => id === item.lead_department)?.name ??
                       `Department #${item.lead_department}`;
@@ -455,7 +457,8 @@ export default function CasesList() {
                 </tbody>
               </table>
             </div>
-          )}
+            )}
+          </Pagination>
         </main>
       </div>
     </div>

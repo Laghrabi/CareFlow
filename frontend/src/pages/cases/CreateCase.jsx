@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import Sidebar from "../../components/common/Sidebar";
 import Topbar from "../../components/common/Topbar";
 import Notifications from "../../components/common/Notifications";
+import { localToday } from "../../components/cases/WorkflowForms";
 import { getDepartments } from "../../api/auth";
 import { createCase } from "../../api/cases";
 import { getAssignableStaff, taskPayload, workflowMemberships } from "../../api/tasks";
@@ -11,7 +12,7 @@ import "../../styles/CreateCase.css";
 
 function isCaseFormValid(form) {
   const requiredText = ["patient_full_name", "cni", "title", "task_title"];
-  return form.checkValidity() &&
+  return form.elements.namedItem("date_of_birth").value <= localToday() && form.checkValidity() &&
     requiredText.every((name) => form.elements.namedItem(name).value.trim() !== "");
 }
 
@@ -159,26 +160,26 @@ export default function CreateCase() {
               <fieldset className="create-fields create-fieldset" disabled={saving || Boolean(created)}>
                 <legend className="create-legend">Patient and case information</legend>
                 <label className="create-field">Patient Full Name
-                  <input name="patient_full_name" maxLength={200} required />
+                  <input id="create-patient-full-name" name="patient_full_name" maxLength={200} required />
                 </label>
                 <label className="create-field">CNI
-                  <input name="cni" maxLength={30} required />
+                  <input id="create-cni" name="cni" maxLength={30} required />
                 </label>
                 <label className="create-field">Date of Birth
-                  <input name="date_of_birth" type="date" required />
+                  <input id="create-date-of-birth" name="date_of_birth" type="date" max={localToday()} required />
                 </label>
                 <label className="create-field">Gender
-                  <select name="gender" defaultValue="" required>
+                  <select id="create-gender" name="gender" defaultValue="" required>
                     <option value="" disabled>Select gender</option>
                     <option value="male">Male</option>
                     <option value="female">Female</option>
                   </select>
                 </label>
                 <label className="create-field">Case Title
-                  <input name="title" maxLength={200} required />
+                  <input id="create-title" name="title" maxLength={200} required />
                 </label>
                 <label className="create-field">Priority
-                  <select name="priority" defaultValue="medium">
+                  <select id="create-priority" name="priority" defaultValue="medium">
                     <option value="low">Low</option>
                     <option value="medium">Medium</option>
                     <option value="high">High</option>
@@ -186,7 +187,7 @@ export default function CreateCase() {
                   </select>
                 </label>
                 <label className="create-field">Lead Department
-                  <select name="lead_department" defaultValue="" required>
+                  <select id="create-lead-department" name="lead_department" defaultValue="" required>
                     <option value="" disabled>Select lead department</option>
                     {leadDepartments.map((membership) => (
                       <option key={membership.department_id} value={membership.department_id}>
@@ -219,10 +220,10 @@ export default function CreateCase() {
               <fieldset className="create-fields create-fieldset" disabled={saving || Boolean(created)}>
                 <legend className="create-legend">First task information</legend>
                 <label className="create-field">Task Title
-                  <input name="task_title" maxLength={200} required />
+                  <input id="create-task-title" name="task_title" maxLength={200} required />
                 </label>
                 <label className="create-field">Task Department
-                  <select name="assigned_department" value={departmentId} disabled={!destinations.length}
+                  <select id="create-assigned-department" name="assigned_department" value={departmentId} disabled={!destinations.length}
                     required onChange={(event) => {
                       if (event.target.value === departmentId) return;
                       setDepartmentId(event.target.value);
@@ -239,7 +240,7 @@ export default function CreateCase() {
                     ? "Departments unavailable." : "No departments are accepting tasks."}
                 </p>}
                 <label className="create-field">Staff Member
-                  <select key={departmentId} name="current_assignee" defaultValue=""
+                  <select key={departmentId} id="create-current-assignee" name="current_assignee" defaultValue=""
                     disabled={!staff?.length} aria-describedby={departmentId ? "first-task-staff-status" : undefined}
                     required>
                     <option value="" disabled>{departmentId ? "Select staff member" : "Select a department first"}</option>
@@ -249,7 +250,7 @@ export default function CreateCase() {
                   </select>
                 </label>
                 <label className="create-field">Deadline
-                  <input name="due_at" type="datetime-local" />
+                  <input id="create-due-at" name="due_at" type="datetime-local" />
                 </label>
                 {departmentId && <p id="first-task-staff-status" className="create-full-width"
                   role={staffError ? "alert" : "status"}>
@@ -257,7 +258,7 @@ export default function CreateCase() {
                     ? "Loading staff…" : staff.length ? "" : "No eligible staff in this department."}
                 </p>}
                 <label className="create-field create-full-width">Instructions
-                  <textarea name="description" rows={3} />
+                  <textarea id="create-description" name="description" rows={3} />
                 </label>
               </fieldset>
             </section>

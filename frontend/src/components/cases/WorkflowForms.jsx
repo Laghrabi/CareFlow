@@ -2,7 +2,16 @@ import { useEffect, useId, useRef, useState } from "react";
 import { getAssignableStaff } from "../../api/tasks";
 import "../../styles/CreateCase.css";
 
+export function localToday() {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${now.getFullYear()}-${month}-${day}`;
+}
+
 function isFormValid(form) {
+  const birthDate = form.elements.namedItem("date_of_birth");
+  if (birthDate && birthDate.value > localToday()) return false;
   const deadline = form.elements.namedItem("due_at")?.value;
   return (!deadline || Number.isFinite(Date.parse(deadline))) && form.checkValidity() &&
     Array.from(form.querySelectorAll("[required]")).every((field) => field.value.trim() !== "");
@@ -50,6 +59,7 @@ export function WorkflowForm({ label, subject, disabled, onSave, children }) {
 }
 
 export function EditCaseForm({ record, priorities, disabled, onSave }) {
+  const prefix = useId();
   function save(form) {
     return onSave({
       patient_full_name: form.get("patient_full_name").trim(),
@@ -65,36 +75,37 @@ export function EditCaseForm({ record, priorities, disabled, onSave }) {
   return (
     <WorkflowForm label="Edit Case" subject={record.title} disabled={disabled} onSave={save}>
       <label className="create-field">Patient full name
-        <input name="patient_full_name" defaultValue={record.patient_full_name} maxLength={200} required />
+        <input id={`${prefix}-patient-full-name`} name="patient_full_name" defaultValue={record.patient_full_name} maxLength={200} required />
       </label>
       <label className="create-field">Date of birth
-        <input name="date_of_birth" type="date" defaultValue={record.date_of_birth} required />
+        <input id={`${prefix}-date-of-birth`} name="date_of_birth" type="date" max={localToday()} defaultValue={record.date_of_birth} required />
       </label>
       <label className="create-field">CNI
-        <input name="cni" defaultValue={record.cni} maxLength={30} required />
+        <input id={`${prefix}-cni`} name="cni" defaultValue={record.cni} maxLength={30} required />
       </label>
       <label className="create-field">Gender
-        <select name="gender" defaultValue={record.gender} required>
+        <select id={`${prefix}-gender`} name="gender" defaultValue={record.gender} required>
           <option value="male">Male</option>
           <option value="female">Female</option>
         </select>
       </label>
       <label className="create-field">Case title
-        <input name="title" defaultValue={record.title} maxLength={200} required />
+        <input id={`${prefix}-title`} name="title" defaultValue={record.title} maxLength={200} required />
       </label>
       <label className="create-field">Priority
-        <select name="priority" defaultValue={record.priority}>
+        <select id={`${prefix}-priority`} name="priority" defaultValue={record.priority}>
           {Object.entries(priorities).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
       </label>
       <label className="create-field create-full-width">Initial note
-        <textarea name="initial_note" defaultValue={record.initial_note} rows={3} />
+        <textarea id={`${prefix}-initial-note`} name="initial_note" defaultValue={record.initial_note} rows={3} />
       </label>
     </WorkflowForm>
   );
 }
 
 export function EditTaskForm({ task, disabled, onSave }) {
+  const prefix = useId();
   let deadline = "";
   if (task.due_at) {
     const date = new Date(task.due_at);
@@ -115,19 +126,20 @@ export function EditTaskForm({ task, disabled, onSave }) {
   return (
     <WorkflowForm label="Edit Task" subject={task.title} disabled={disabled} onSave={save}>
       <label className="create-field">Task title
-        <input name="title" defaultValue={task.title} maxLength={200} required />
+        <input id={`${prefix}-title`} name="title" defaultValue={task.title} maxLength={200} required />
       </label>
       <label className="create-field">Deadline
-        <input name="due_at" type="datetime-local" defaultValue={deadline} />
+        <input id={`${prefix}-due-at`} name="due_at" type="datetime-local" defaultValue={deadline} />
       </label>
       <label className="create-field create-full-width">Instructions
-        <textarea name="description" defaultValue={task.description} rows={3} />
+        <textarea id={`${prefix}-description`} name="description" defaultValue={task.description} rows={3} />
       </label>
     </WorkflowForm>
   );
 }
 
 function ReassignFields({ departments, currentAssignee }) {
+  const prefix = useId();
   const [destination, setDestination] = useState("");
   const [staff, setStaff] = useState(null);
   const destinations = departments.filter(({ is_active, accepts_new_tasks }) => is_active && accepts_new_tasks);
@@ -147,7 +159,7 @@ function ReassignFields({ departments, currentAssignee }) {
   return (
     <>
       <label className="create-field">Task department
-        <select name="assigned_department" value={destination} required disabled={!destinations.length}
+        <select id={`${prefix}-assigned-department`} name="assigned_department" value={destination} required disabled={!destinations.length}
           onChange={(event) => {
             setDestination(event.target.value);
             setStaff(null);
@@ -157,7 +169,7 @@ function ReassignFields({ departments, currentAssignee }) {
         </select>
       </label>
       <label className="create-field">New staff member
-        <select key={destination} name="current_assignee" defaultValue="" required disabled={!options.length}>
+        <select key={destination} id={`${prefix}-current-assignee`} name="current_assignee" defaultValue="" required disabled={!options.length}>
           <option value="" disabled>{destination ? "Select staff member" : "Select a department first"}</option>
           {options.map(({ user, user_name, role_name }) => (
             <option key={user} value={user}>{user_name} · {role_name}</option>

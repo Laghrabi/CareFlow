@@ -4,6 +4,7 @@ import Sidebar from "../../components/common/Sidebar";
 import Topbar from "../../components/common/Topbar";
 import Notifications from "../../components/common/Notifications";
 import StatCard from "../../components/common/StatCard";
+import { workflowMemberships } from "../../api/tasks";
 import { getDashboardStats } from "../../api/workflowAnalytics";
 import "../../styles/Dashboard.css";
 
@@ -23,6 +24,7 @@ function formatDeadline(value) {
 }
 
 export default function Dashboard() {
+  const [profile, setProfile] = useState();
   const [showNotifications, setShowNotifications] = useState(false);
   const [notificationStatus, setNotificationStatus] = useState("loading");
   const [notificationRetry, setNotificationRetry] = useState(0);
@@ -74,7 +76,7 @@ export default function Dashboard() {
 
       <div className="cf-page">
 
-        <Topbar>
+        <Topbar onProfileLoaded={setProfile}>
           <Notifications
             showNotifications={showNotifications}
             setShowNotifications={setShowNotifications}
@@ -129,18 +131,20 @@ export default function Dashboard() {
                 Refresh Notifications
               </button>
 
-              <Link
-                to="/cases/new"
-                className="cf-button cf-button-primary"
-              >
-                <span
-                  className="material-symbols-outlined"
-                  aria-hidden="true"
+              {workflowMemberships(profile).length > 0 && (
+                <Link
+                  to="/cases/new"
+                  className="cf-button cf-button-primary"
                 >
-                  add_circle
-                </span>
-                Initiate New Case
-              </Link>
+                  <span
+                    className="material-symbols-outlined"
+                    aria-hidden="true"
+                  >
+                    add_circle
+                  </span>
+                  Initiate New Case
+                </Link>
+              )}
             </div>
           </section>
 
@@ -312,8 +316,6 @@ export default function Dashboard() {
             <Link to="/privacy">Privacy</Link>
             <span aria-hidden="true">•</span>
             <Link to="/terms">Terms</Link>
-            <span aria-hidden="true">•</span>
-            <a href="/status/">System Status</a>
           </nav>
         </main>
       </div>

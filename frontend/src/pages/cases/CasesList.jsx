@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import Pagination from "../../components/common/Pagination";
 import Sidebar from "../../components/common/Sidebar";
 import Topbar from "../../components/common/Topbar";
 import Notifications from "../../components/common/Notifications";
@@ -98,7 +99,8 @@ function CaseComments({ caseId, isOpen, disabled, profile }) {
         <form onSubmit={submitComment}>
           <fieldset className="create-fields create-fieldset" disabled={disabled || submitting}>
             <label className="create-field create-full-width">Add a comment
-              <textarea rows={3} required value={draft} aria-describedby={`comment-length-${caseId}`}
+              <textarea id={`case-comment-${caseId}`} name={`case-comment-${caseId}`}
+                rows={3} required value={draft} aria-describedby={`comment-length-${caseId}`}
                 onChange={(event) => setDraft(event.target.value)} />
             </label>
             <div className="create-full-width cases-actions">
@@ -281,14 +283,14 @@ export default function CasesList() {
             )}
           </header>
           <section className="cases-filters cases-filter-grid" aria-label="Case filters">
-            <input type="search" aria-label="Search by case ID or title" placeholder="Search by case ID or title…"
+            <input id="cases-search" name="cases-search" type="search" aria-label="Search by case ID or title" placeholder="Search by case ID or title…"
               value={search} onChange={(event) => setSearch(event.target.value)} />
-            <select aria-label="Filter by lead department" value={departmentFilter}
+            <select id="cases-department" name="cases-department" aria-label="Filter by lead department" value={departmentFilter}
               disabled={!departments?.data?.length} onChange={(event) => setDepartmentFilter(event.target.value)}>
               <option value="">All departments</option>
               {departments?.data?.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
             </select>
-            <select aria-label="Filter by status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+            <select id="cases-status" name="cases-status" aria-label="Filter by status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
               <option value="">All statuses</option>
               <option value="open">Open</option>
               <option value="closed">Closed</option>
@@ -306,7 +308,8 @@ export default function CasesList() {
           {cases?.data && !matches.length && <p role="status">
             {cases.data.length ? "No cases match these filters." : "No cases yet."}
           </p>}
-          {matches.length > 0 && (
+          <Pagination key={`${search}:${departmentFilter}:${statusFilter}`} items={matches}>
+            {(pageCases) => (
             <div className="cases-table-panel cases-table-scroll" tabIndex={0} role="region" aria-label="Case results">
               <table className="cases-table">
                 <thead>
@@ -317,7 +320,7 @@ export default function CasesList() {
                   </tr>
                 </thead>
                 <tbody>
-                  {matches.map((item) => {
+                  {pageCases.map((item) => {
                     const expanded = selectedId === item.id;
                     const leadDepartment = departments?.data?.find(({ id }) => id === item.lead_department)?.name ??
                       `Department #${item.lead_department}`;
@@ -455,7 +458,8 @@ export default function CasesList() {
                 </tbody>
               </table>
             </div>
-          )}
+            )}
+          </Pagination>
         </main>
       </div>
     </div>

@@ -6,10 +6,9 @@ YELLOW		= \033[0;33m
 CYAN		= \033[0;36m
 RESET		= \033[0m
 
-ENV_CHECK	= ./infra/scripts/check-env.sh
 SSL			= ./infra/scripts/generate-ssl.sh
 
-up: env-check ssl
+up: ssl
 	@echo "$(GREEN)Starting CareFlow...$(RESET)"
 	$(COMPOSE) up --build -d
 	@echo "$(GREEN)CareFlow is running!$(RESET)"
@@ -25,10 +24,6 @@ build:
 
 logs:
 	$(COMPOSE) logs -f
-
-env-check:
-	@chmod +x $(ENV_CHECK)
-	@$(ENV_CHECK)
 
 ssl:
 	@chmod +x $(SSL)
@@ -53,4 +48,4 @@ fclean:
 
 re: fclean up
 
-.PHONY: up down build logs restart status clean fclean re env-check ssl
+.PHONY: up down build logs restart status clean fclean re ssl

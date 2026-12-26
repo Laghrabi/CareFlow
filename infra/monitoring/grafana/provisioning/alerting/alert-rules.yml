@@ -9,7 +9,7 @@ groups:
       - uid: cf-postgres-down
         title: PostgresDown
         condition: C
-        for: 20s
+        for: 45s
         noDataState: Alerting
         execErrState: Alerting
         labels:
@@ -53,7 +53,7 @@ groups:
       - uid: cf-redis-down
         title: RedisDown
         condition: C
-        for: 20s
+        for: 45s
         noDataState: Alerting
         execErrState: Alerting
         labels:
@@ -97,7 +97,7 @@ groups:
       - uid: cf-nginx-down
         title: NginxDown
         condition: C
-        for: 20s
+        for: 45s
         noDataState: Alerting
         execErrState: Alerting
         labels:
@@ -141,7 +141,7 @@ groups:
       - uid: cf-backend-down
         title: BackendDown
         condition: C
-        for: 20s
+        for: 45s
         noDataState: Alerting
         execErrState: Alerting
         labels:
@@ -185,7 +185,7 @@ groups:
       - uid: cf-vault-down
         title: VaultDown
         condition: C
-        for: 20s
+        for: 45s
         noDataState: Alerting
         execErrState: Alerting
         labels:
@@ -234,14 +234,14 @@ groups:
       - uid: cf-host-cpu-high
         title: HostCPUHigh
         condition: C
-        for: 3m
+        for: 5m
         noDataState: OK
         execErrState: Alerting
         labels:
           severity: warning
         annotations:
           summary: High CPU usage on the host
-          description: Average host CPU usage stayed above 85% for 3 minutes. Check which container is consuming CPU in Grafana.
+          description: Average host CPU usage stayed above 85% for 5 minutes. Check which container is consuming CPU in Grafana.
         data:
           - refId: A
             relativeTimeRange:

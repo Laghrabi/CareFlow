@@ -47,7 +47,7 @@ mkdir -p /vault/keys /vault/token /vault/secrets/db /vault/secrets/grafana
 
   . "$BOOTSTRAP_ENV"
 
-  # 5. Seed isolated secrets per service from .env on first boot
+  # 5. Seed isolated secrets per service from .env on first boot (and sync Discord webhook on restarts)
 
   if ! vault kv get secret/careflow/backend >/dev/null 2>&1; then
     vault kv put secret/careflow/backend \
@@ -71,7 +71,7 @@ mkdir -p /vault/keys /vault/token /vault/secrets/db /vault/secrets/grafana
     vault kv patch secret/careflow/grafana DISCORD_WEBHOOK_URL="$DISCORD_WEBHOOK_URL" >/dev/null
   fi
 
-  # 6. Atomically write isolated password files for DB, postgres-exporter, and Grafana
+  # 6. Atomically write isolated secret files for DB, postgres-exporter, and Grafana
   vault kv get -field=POSTGRES_PASSWORD secret/careflow/postgres | tr -d '\n' > /vault/secrets/db/postgres_password.tmp
   chown 70:65534 /vault/secrets/db/postgres_password.tmp
   chmod 640 /vault/secrets/db/postgres_password.tmp

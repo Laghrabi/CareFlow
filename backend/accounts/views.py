@@ -1,5 +1,3 @@
-import logging
-
 from rest_framework.views import APIView
 from django.contrib.auth import authenticate, login, logout, get_user_model
 from rest_framework.response import Response
@@ -38,8 +36,6 @@ from .serializers import (
 )
 from collaboration.services.events import handle_event
 from collaboration.websocket_security import disconnect_user_websockets
-
-logger = logging.getLogger(__name__)
 
 
 def _staff_details_queryset():
@@ -230,12 +226,6 @@ class RegisterView(APIView):
                     event_type="registration.requested",
                     recipient=administrators[0].user,
                     department_name=department.name,
-                )
-            elif administrators:
-                logger.warning(
-                    "Multiple eligible administrators for department %s; "
-                    "registration notification skipped.",
-                    department.pk,
                 )
 
         return Response(

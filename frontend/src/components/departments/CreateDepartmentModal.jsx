@@ -5,6 +5,10 @@ import { createDepartment } from "../../api/departments";
 
 import "../../styles/CreateDepartmentModal.css";
 
+/**
+ * Collect a department name, description, and administrator from the supplied candidates.
+ * Leave validation errors in the form and notify the parent after creation.
+ */
 function CreateDepartmentModal({
     eligibleLeads,
     onClose,
@@ -50,6 +54,7 @@ function CreateDepartmentModal({
         }
     }
 
+    /** Submit the new department and chosen administrator while preventing duplicate requests. */
     async function handleSubmit(event) {
         event.preventDefault();
 

@@ -3,6 +3,10 @@ import DepartmentStaffMembers from "./DepartmentStaffMembers";
 
 import "../../styles/DepartmentModals.css";
 
+/**
+ * Host the staff directory for the selected department, with optional statistics.
+ * Pass membership changes to the parent and prevent dismissal while an operation is busy.
+ */
 function ManageDepartmentStaffModal({
     department,
     statistics,
@@ -17,6 +21,7 @@ function ManageDepartmentStaffModal({
 
     const busyRef = useRef(false);
 
+    /** Track child activity for both dismissal guards and the dialog controls. */
     function handleBusyChange(value) {
         busyRef.current = value;
         setBusy(value);

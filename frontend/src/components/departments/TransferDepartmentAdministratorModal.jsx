@@ -8,6 +8,10 @@ import StaffSelector from "../common/StaffSelector";
 import "../../styles/DepartmentModals.css";
 import "../../styles/TransferDepartmentAdministratorModal.css";
 
+/**
+ * Transfer administration of the supplied department to a selected candidate.
+ * Show the current administrator and report a successful transfer to the parent.
+ */
 function TransferDepartmentAdministratorModal({
     department,
     onClose,
@@ -40,6 +44,7 @@ function TransferDepartmentAdministratorModal({
     useEffect(() => {
         let ignore = false;
 
+        /** Load staff candidates for the transfer and discard obsolete responses. */
         async function loadStaff() {
             try {
                 const data = await getStaffMembers();
@@ -111,6 +116,7 @@ function TransferDepartmentAdministratorModal({
         }
     }
 
+    /** Submit the selected replacement once and keep transfer errors in the dialog. */
     async function handleSubmit(event) {
         event.preventDefault();
 
@@ -201,7 +207,6 @@ function TransferDepartmentAdministratorModal({
 
                 <div className="department-transfer-body">
 
-                    {/* Current Administrator */}
 
                     <div className="department-transfer-field">
 
@@ -221,7 +226,6 @@ function TransferDepartmentAdministratorModal({
 
                     </div>
 
-                    {/* New Administrator */}
 
                     <div className="department-transfer-field">
 
@@ -265,7 +269,6 @@ function TransferDepartmentAdministratorModal({
 
                     </div>
 
-                    {/* Information box */}
 
                     <div className="department-transfer-information">
 
@@ -299,7 +302,6 @@ function TransferDepartmentAdministratorModal({
                         </div>
                     )}
 
-                    {/* Footer */}
 
                     <div className="department-transfer-footer">
 

@@ -162,6 +162,9 @@ CSRF_TRUSTED_ORIGINS = [
     "https://localhost:8443",
     "https://127.0.0.1:8443",
 ]
+CSRF_COOKIE_SECURE = True
+SESSION_COOKIE_SECURE = True
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
 REST_FRAMEWORK = {
     'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',

@@ -1,3 +1,5 @@
+"""Route department, membership, role, and administration-transfer endpoints."""
+
 from django.urls import path
 
 from .views import (
@@ -5,7 +7,7 @@ from .views import (
     DepartmentDetailView,
     DepartmentMembershipListCreateView,
     DepartmentMembershipDetailView,
-    RoleListCreateView,
+    RoleListView,
     TransferDepartmentAdministratorView,
 )
 
@@ -36,7 +38,7 @@ urlpatterns = [
 
     path(
         "roles/",
-        RoleListCreateView.as_view(),
+        RoleListView.as_view(),
         name="role-list-create"
     ),
 

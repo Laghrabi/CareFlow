@@ -1,4 +1,3 @@
-/* Staff selector container */
 
 .staff-selector {
     display: flex;
@@ -8,7 +7,6 @@
     min-width: 0;
 }
 
-/* Search input */
 
 .staff-selector-search {
     display: flex;
@@ -50,7 +48,6 @@
     outline: 1px solid var(--cf-primary);
 }
 
-/* Search results */
 
 .staff-selector-results {
     max-height: 280px;
@@ -93,7 +90,6 @@
     outline-offset: -2px;
 }
 
-/* Staff avatar */
 
 .staff-selector-avatar {
     display: flex;
@@ -121,7 +117,6 @@
     object-fit: cover;
 }
 
-/* Staff information */
 
 .staff-selector-information {
     display: flex;
@@ -151,7 +146,6 @@
     flex-shrink: 0;
 }
 
-/* Selected staff member */
 
 .staff-selector-selected {
     display: flex;
@@ -188,7 +182,6 @@
     color: var(--cf-error, #b83230);
 }
 
-/* Messages */
 
 .staff-selector-hint {
     margin: 0;

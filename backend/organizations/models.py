@@ -3,6 +3,11 @@ from django.db import models
 from django.db.models.functions import Lower
 
 class Department(models.Model):
+    """Represent a department with a case-insensitive unique name.
+
+    Retain activity and task-acceptance flags for workflow eligibility and
+    allow missing timestamps on historical records.
+    """
     name = models.CharField(
         max_length=100,
         unique=True
@@ -29,6 +34,7 @@ class Department(models.Model):
     )
 
     class Meta:
+        """Map departments to the legacy table and enforce name uniqueness."""
         db_table = "accounts_department"
 
         constraints = [
@@ -39,10 +45,12 @@ class Department(models.Model):
         ]
 
     def __str__(self):
+        """Return the department name."""
         return self.name
 
 
 class Role(models.Model):
+    """Represent a named role used by registrations and memberships."""
     name = models.CharField(
         max_length=100,
         unique=True
@@ -53,13 +61,20 @@ class Role(models.Model):
     )
 
     class Meta:
+        """Map roles to the existing accounts table."""
         db_table = "accounts_role"
 
     def __str__(self):
+        """Return the role name."""
         return self.name
 
 
 class DepartmentMembership(models.Model):
+    """Link a user to one role per department.
+
+    Deleting the user removes the membership. Referenced departments and
+    roles are protected while the membership exists.
+    """
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE
@@ -76,6 +91,7 @@ class DepartmentMembership(models.Model):
     )
 
     class Meta:
+        """Enforce one membership per user and department."""
         db_table = "accounts_departmentmembership"
 
         constraints = [
@@ -86,4 +102,5 @@ class DepartmentMembership(models.Model):
         ]
 
     def __str__(self):
+        """Return the user, department, and role for this membership."""
         return f"{self.user.name} - {self.department.name} - {self.role.name}"

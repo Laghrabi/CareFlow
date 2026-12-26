@@ -7,6 +7,7 @@ import AddDepartmentStaff from "./AddDepartmentStaff";
 
 import "../../styles/DepartmentStaffMembers.css";
 
+/** Return up to two initials for a department member without an avatar. */
 function getInitials(name) {
     return name
         .trim()
@@ -16,6 +17,10 @@ function getInitials(name) {
         .join("");
 }
 
+/**
+ * List and filter members of the supplied department and display optional statistics.
+ * Use canManageStaff to show membership controls. The backend authorizes changes.
+ */
 function DepartmentStaffMembers({
     departmentId,
     statistics,
@@ -42,6 +47,7 @@ function DepartmentStaffMembers({
 
         const controller = new AbortController();
 
+        /** Refresh the department roster and discard results from an obsolete request. */
         async function loadMembers() {
             setLoading(true);
             setError(null);
@@ -84,6 +90,7 @@ function DepartmentStaffMembers({
         setRetryVersion((previous) => previous + 1);
     }
 
+    /** Refresh the roster and report a successful addition to the parent. */
     function handleStaffAssigned(message) {
         setShowAddStaff(false);
         setSearchQuery("");
@@ -93,6 +100,7 @@ function DepartmentStaffMembers({
         onMembershipChanged(message);
     }
 
+    /** Select the membership to remove and prepare its confirmation dialog. */
     function openRemoveConfirmation(member) {
         if (
             !canManageStaff ||
@@ -119,6 +127,7 @@ function DepartmentStaffMembers({
         setRemoveError(null);
     }
 
+    /** Remove the confirmed membership, then refresh the roster and report the change. */
     async function handleRemove() {
         if (
             !canManageStaff ||
@@ -178,7 +187,6 @@ function DepartmentStaffMembers({
     return (
         <section className="department-members">
 
-            {/* Header and statistics card */}
 
             <div className="department-members-header">
 
@@ -222,7 +230,6 @@ function DepartmentStaffMembers({
 
             </div>
 
-            {/* Search and Add Staff button */}
 
             <div className="department-members-toolbar">
 
@@ -375,7 +382,6 @@ function DepartmentStaffMembers({
                 </section>
             )}
 
-            {/* Staff members table */}
 
             <div className="department-members-table-wrapper">
 
@@ -448,7 +454,6 @@ function DepartmentStaffMembers({
 
                             <tr key={member.id}>
 
-                                {/* Staff identity */}
 
                                 <td>
 
@@ -485,7 +490,6 @@ function DepartmentStaffMembers({
 
                                 </td>
 
-                                {/* Department role */}
 
                                 <td>
 
@@ -495,7 +499,6 @@ function DepartmentStaffMembers({
 
                                 </td>
 
-                                {/* Account activity */}
 
                                 <td>
 
@@ -517,7 +520,6 @@ function DepartmentStaffMembers({
 
                                 </td>
 
-                                {/* Remove action */}
 
                                 {canManageStaff && (
                                     <td>
@@ -560,7 +562,6 @@ function DepartmentStaffMembers({
 
             </div>
 
-            {/* Information box */}
 
             {canManageStaff && (
                 <div className="department-members-information">

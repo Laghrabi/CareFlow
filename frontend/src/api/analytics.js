@@ -1,3 +1,7 @@
+/**
+ * Fetch the staff summary and validate its active approved staff count.
+ * @returns {Promise<object|null>} The summary, or null if access is denied.
+ */
 export async function getStaffAnalytics() {
     const response = await fetch("/api/analytics/staff/", {
         method: "GET",
@@ -69,6 +73,11 @@ export async function exportAnalytics(startDate = "",endDate = "",departmentId =
 
 }
 
+/**
+ * Fetch JSON from a department analytics endpoint with session credentials.
+ * @param {string} endpoint Department analytics API path.
+ * @returns {Promise<object|null>} The response payload, or null if access is denied.
+ */
 async function fetchDepartmentAnalytics(endpoint) {
     const response = await fetch(endpoint, {
         method: "GET",
@@ -88,6 +97,10 @@ async function fetchDepartmentAnalytics(endpoint) {
     return response.json();
 }
 
+/**
+ * Fetch and validate the aggregate department counts and activity percentage.
+ * @returns {Promise<object|null>} The summary, or null if access is denied.
+ */
 export async function getDepartmentsAnalytics() {
     const data = await fetchDepartmentAnalytics(
         "/api/analytics/departments/"
@@ -114,6 +127,11 @@ export async function getDepartmentsAnalytics() {
     return data;
 }
 
+/**
+ * Fetch and validate the staff, task, and case counts for one department.
+ * @param {number} departmentId Department ID expected in the response.
+ * @returns {Promise<object|null>} Department metrics, or null if access is denied.
+ */
 export async function getDepartmentAnalytics(departmentId) {
     const data = await fetchDepartmentAnalytics(
         `/api/analytics/departments/${departmentId}/`

@@ -77,6 +77,11 @@ export async function writeAuth(endpoint, body, method) {
   return readResponse(response);
 }
 
+/**
+ * Send a CSRF-protected JSON POST using the current session.
+ * @param {string} endpoint Authentication or management API path.
+ * @param {object} body JSON request payload.
+ */
 export function postAuth(endpoint, body) {
   return writeAuth(endpoint, body, "POST");
 }
@@ -132,6 +137,7 @@ export async function getDepartmentMemberships(departmentId) {
   return readResponse(response);
 }
 
+/** Request termination of the current authenticated session. */
 export function logoutUser() {
   return postAuth("/api/auth/logout/", {});
 }

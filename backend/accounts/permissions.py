@@ -20,13 +20,16 @@ def is_active_approved_user(user):
 
 
 class IsApprovedUser(BasePermission):
+    """Limit DRF views to authenticated, active, approved accounts."""
     def has_permission(self, request, view):
+        """Check whether the request user meets the account access requirements."""
         return is_active_approved_user(request.user)
 
 
 def _valid_department_id(department):
-    """
-    Accept a saved Department object or a positive integer ID.
+    """Return a positive integer department ID or None for invalid input.
+
+    Accept a department instance or an integer ID. Reject boolean values.
     """
 
     department_id = getattr(department, "pk", department)
@@ -67,6 +70,12 @@ def can_manage_department(user, department_id):
     return _active_admin_memberships(user, department_id=department_id).exists()
 
 def can_edit_staff(actor, target, managed_department_ids):
+    """Check whether an active, approved actor may edit another approved account.
+
+    Superusers may edit across departments. Other administrators must share
+    a managed department with the target and may not edit Superusers or
+    users holding any Administrator membership.
+    """
     if (
         not is_active_approved_user(actor)
         or actor.pk == target.pk
@@ -92,6 +101,7 @@ def can_edit_staff(actor, target, managed_department_ids):
 
 
 def can_delete_staff_accounts(user):
+    """Check whether the actor is an active, approved Superuser."""
     return is_active_approved_user(user) and user.is_superuser
 
 
@@ -128,38 +138,6 @@ def can_be_department_admin(user):
         and user.requested_role.name in ("Nurse", "Doctor")
     )
 
-def can_participate_in_tasks(user):
-    """
-    Check whether the user can participate in task workflows.
-    """
-
-    if not is_active_approved_user(user):
-        return False
-
-    return DepartmentMembership.objects.filter(
-        user=user,
-        department__is_active=True,
-        role__name__in=TASK_PARTICIPANT_ROLES,
-    ).exists()
-
-
-def can_receive_new_tasks(department_id):
-    """
-    Check whether a department can receive new tasks.
-    """
-
-    department_id = _valid_department_id(department_id)
-
-    if department_id is None:
-        return False
-
-    return Department.objects.filter(
-        id=department_id,
-        is_active=True,
-        accepts_new_tasks=True,
-    ).exists()
-
-
 def can_receive_task_in_department(user, department):
     """
     Check whether a staff member can receive
@@ -182,23 +160,6 @@ def can_receive_task_in_department(user, department):
         role__name__in=TASK_PARTICIPANT_ROLES,
     ).exists()
 
-
-def can_initiate_task_assignment_to_department(user, department):
-    """
-    Preliminary check for assignment to a department.
-
-    Does not validate the case, task state, or recipient.
-    """
-
-    department_id = _valid_department_id(department)
-
-    if department_id is None:
-        return False
-
-    return (
-        can_participate_in_tasks(user)
-        and can_receive_new_tasks(department_id)
-    )
 
 def can_view_case(user, case):
     """
@@ -296,6 +257,7 @@ def can_create_case(user, department):
 
 
 def _can_manage_open_case(user, case):
+    """Check whether the user can participate in the lead department of an open case."""
     return (
         case is not None
         and case.status == case.Status.OPEN
@@ -439,27 +401,12 @@ def can_report_blocker(user, task):
 
     return _is_active_task(task) and _is_eligible_current_assignee(user, task)
 
-def can_assign_blocker_resolution_task(
-    user,
-    task,
-    resolver_user,
-    resolver_department
-):
-    """
-    Check whether the current task assignee can assign
-    a resolution task to an eligible resolver.
-    """
-
-    return (
-        can_report_blocker(user, task)
-        and task.case.status == task.case.Status.OPEN
-        and can_receive_task_in_department(
-            resolver_user,
-            resolver_department
-        )
-    )
-
 def can_resolve_blocker(user, blocker):
+    """Check whether the eligible current assignee may resolve an open blocker.
+
+    Require the task to be blocked and the assignee to remain eligible
+    in the assigned department.
+    """
 
     if blocker is None:
         return False
@@ -507,10 +454,10 @@ def can_exceptionally_reassign_task(
     new_department,
     reason
 ):
-    """
-    Check whether a Department Administrator can exceptionally
-    reassign an unfinished task whose current assignee is
-    deactivated or no longer belongs to the assigned department.
+    """Check whether a department Administrator may recover an unfinished assignment.
+
+    Require an inactive or detached current assignee, a nonblank reason,
+    and a different eligible assignee in the destination department.
     """
 
     if not _is_active_task(task):
@@ -540,10 +487,10 @@ def can_exceptionally_reassign_task(
     return new_assignee.pk != task.current_assignee_id
 
 def can_exceptionally_cancel_task(user, task, reason):
-    """
-    Check whether an Administrator can exceptionally
-    cancel an unfinished task whose original assigner
-    is deactivated or has lost relevant membership.
+    """Check whether an Administrator may cancel an unfinished task during recovery.
+
+    Require management of the original assigner's department, an inactive
+    or detached original assigner, a nonblank reason, and no open blockers.
     """
 
     if not _is_active_task(task):
@@ -593,34 +540,6 @@ def can_create_comment(user, case):
         and case.status == case.Status.OPEN
     )
 
-def can_view_notifications(user):
-    """
-    Check whether a user can access their
-    personal notification list.
-    """
-
-    return is_active_approved_user(user)
-
-def can_view_notification(user, notification):
-    """
-    Only the eligible recipient can view
-    a notification.
-    """
-
-    return (
-        notification is not None
-        and is_active_approved_user(user)
-        and user.pk == notification.recipient_id
-    )
-
-def can_update_notification_state(user, notification):
-    """
-    Only the eligible recipient can modify
-    the notification's read state.
-    """
-
-    return can_view_notification(user, notification)
-
 def _has_global_analytics_access(user):
     """
     Check whether a user has access to analytics
@@ -634,24 +553,6 @@ def _has_global_analytics_access(user):
         return True
 
     return _active_admin_memberships(user).exists()
-
-def can_view_personal_analytics(user, target_user):
-    """
-    Staff can view their own personal analytics.
-    Administrators and superusers can view
-    any staff member's personal analytics.
-    """
-
-    if target_user is None or target_user.pk is None:
-        return False
-
-    if not is_active_approved_user(user):
-        return False
-
-    if user.pk == target_user.pk:
-        return True
-
-    return _has_global_analytics_access(user)
 
 def can_view_department_analytics(user, department):
     """

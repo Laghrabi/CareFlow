@@ -2,6 +2,10 @@ import { useEffect, useRef } from "react";
 
 import "../../styles/StaffDetailsModal.css";
 
+/**
+ * Display read-only staff details, including profession and department assignments.
+ * Use the supplied staff summary and detail data, and notify the parent when the dialog closes.
+ */
 function StaffDetailsModal({
     staffId,
     staffDetails,
@@ -73,7 +77,6 @@ function StaffDetailsModal({
         >
             <div className="staff-details-content">
 
-                {/* Modal header */}
                 <header className="staff-details-header">
                     <div className="staff-details-header-icon">
                         <span
@@ -111,7 +114,6 @@ function StaffDetailsModal({
 
                     {staffDetails && (
                         <>
-                            {/* Staff profile */}
                             <section className="staff-details-profile">
 
                                 <div className="staff-details-avatar">
@@ -160,7 +162,6 @@ function StaffDetailsModal({
                                 )}
                             </section>
 
-                            {/* Department assignments */}
                             {hasMembershipsData && (
                                 <section className="staff-details-departments">
 
@@ -236,7 +237,6 @@ function StaffDetailsModal({
                                 </section>
                             )}
 
-                            {/* Account creation information */}
                             <section className="staff-details-created">
 
                                 <span className="material-symbols-outlined">

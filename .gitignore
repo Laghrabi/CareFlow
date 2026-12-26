@@ -1,5 +1,6 @@
 # Secrets & Local Config
 .env
+.env.test
 .env.local
 *.key
 *.pem

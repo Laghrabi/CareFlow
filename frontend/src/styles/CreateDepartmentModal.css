@@ -1,4 +1,3 @@
-/* Modal container */
 
 .create-department-modal {
     position: fixed;
@@ -23,7 +22,6 @@
     background-color: rgba(0, 0, 0, 0.45);
 }
 
-/* Modal header */
 
 .create-department-header {
     display: flex;
@@ -88,7 +86,6 @@
     background-color: var(--cf-surface);
 }
 
-/* Modal body */
 
 .create-department-body {
     display: flex;
@@ -97,7 +94,6 @@
     padding: 24px;
 }
 
-/* Form fields */
 
 .create-department-field {
     display: flex;
@@ -159,7 +155,6 @@
     font-size: 12px;
 }
 
-/* Information box */
 
 .create-department-info {
     display: flex;
@@ -185,7 +180,6 @@
     line-height: 1.5;
 }
 
-/* Footer */
 
 .create-department-footer {
     display: flex;

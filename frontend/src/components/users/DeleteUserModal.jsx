@@ -2,6 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { deleteStaff, getStaffDeletionEligibility } from "../../api/users";
 import "../../styles/StaffActivityModal.css";
 
+/**
+ * Confirm permanent deletion for the supplied staff member.
+ * Fetch backend eligibility before enabling confirmation and notify the parent after deletion.
+ */
 export default function DeleteUserModal({ staff, onClose, onSuccess }) {
     const [eligibility, setEligibility] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -32,6 +36,7 @@ export default function DeleteUserModal({ staff, onClose, onSuccess }) {
         return () => controller.abort();
     }, [staff.id, attempt]);
 
+    /** Clear stale eligibility and request a fresh deletion check. */
     function retry() {
         setEligibility(null);
         setError("");
@@ -46,6 +51,10 @@ export default function DeleteUserModal({ staff, onClose, onSuccess }) {
         }
     }
 
+    /**
+     * Request deletion after an eligible response and prevent duplicate submissions.
+     * Clear eligibility after a failure so another attempt requires a fresh check.
+     */
     async function confirm(event) {
         event.preventDefault();
         if (busy.current || loading || eligibility?.eligible !== true) return;

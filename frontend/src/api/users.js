@@ -1,9 +1,21 @@
 import { authFetch, readResponse, writeAuth } from "./auth";
 
+/**
+ * Update a staff account's name and email through the administrative endpoint.
+ * @param {number} staffId Staff user ID.
+ * @param {{name: string, email: string}} fields Updated identity fields.
+ * @returns {Promise<object>} The updated staff record.
+ */
 export function editStaff(staffId, { name, email }) {
     return writeAuth(`/api/auth/admin/users/${staffId}/`, { name, email }, "PATCH");
 }
 
+/**
+ * Fetch the backend's deletion decision and any rejection reason.
+ * @param {number} staffId Staff user ID.
+ * @param {AbortSignal} [signal] Signal for canceling the request.
+ * @returns {Promise<object>} The deletion eligibility response.
+ */
 export async function getStaffDeletionEligibility(staffId, signal) {
     const response = await authFetch(`/api/auth/admin/users/${staffId}/deletion-eligibility/`, {
         credentials: "include",
@@ -12,6 +24,11 @@ export async function getStaffDeletionEligibility(staffId, signal) {
     return readResponse(response);
 }
 
+/**
+ * Delete the target staff account and resolve only after an HTTP 204 response.
+ * @param {number} staffId Staff user ID.
+ * @returns {Promise<void>} Completion of the deletion request.
+ */
 export async function deleteStaff(staffId) {
     const csrfToken = await getCsrfToken();
     let response;
@@ -30,6 +47,7 @@ export async function deleteStaff(staffId) {
     }
 }
 
+/** Fetch the staff directory visible to the current session, including action capabilities when supplied. */
 export async function getStaffMembers() {
     const response = await fetch("/api/auth/users/", {
         method: "GET",
@@ -47,6 +65,7 @@ export async function getStaffMembers() {
     return data;
 }
 
+/** Fetch the read-only staff detail record for the supplied user ID. */
 export async function getStaffDetails(staffId) {
     const response = await fetch(
         `/api/auth/users/${staffId}/`,
@@ -67,6 +86,7 @@ export async function getStaffDetails(staffId) {
     return data;
 }
 
+/** Fetch the session's CSRF token and reject a response with no token. */
 async function getCsrfToken() {
     const response = await fetch("/api/auth/csrf/", {
         method: "GET",
@@ -86,6 +106,10 @@ async function getCsrfToken() {
     return data.csrf_token;
 }
 
+/**
+ * Send a CSRF-protected staff or registration action and return its response payload.
+ * Surface backend errors and flag interrupted requests whose outcome is uncertain.
+ */
 async function postStaffAction(endpoint) {
     const csrfToken = await getCsrfToken();
 
@@ -119,18 +143,24 @@ async function postStaffAction(endpoint) {
     return data;
 }
 
+/** Request activation of the staff account identified by staffId. */
 export function activateStaff(staffId) {
     return postStaffAction(
         `/api/auth/admin/users/${staffId}/activate/`
     );
 }
 
+/** Request deactivation of the staff account identified by staffId. */
 export function deactivateStaff(staffId) {
     return postStaffAction(
         `/api/auth/admin/users/${staffId}/deactivate/`
     );
 }
 
+/**
+ * Fetch and validate the pending registration list.
+ * @returns {Promise<object[]|null>} Pending registrations, or null if access is denied.
+ */
 export async function getPendingStaff() {
     const response = await fetch(
         "/api/auth/registrations/pending/",
@@ -159,12 +189,14 @@ export async function getPendingStaff() {
     return data;
 }
 
+/** Request approval of the pending registration identified by staffId. */
 export function approveRegistration(staffId) {
     return postStaffAction(
         `/api/auth/registrations/${staffId}/approve/`
     );
 }
 
+/** Request rejection of the pending registration identified by staffId. */
 export function rejectRegistration(staffId) {
     return postStaffAction(
         `/api/auth/registrations/${staffId}/reject/`
